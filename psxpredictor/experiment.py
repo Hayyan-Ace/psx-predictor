@@ -124,7 +124,7 @@ def run() -> dict:
     stage1.to_csv(EVAL_DIR / "phase8_stage1.csv", index=False)
     stage2.to_csv(EVAL_DIR / "phase8_stage2.csv", index=False)
     pd.DataFrame(ic_rows).to_csv(EVAL_DIR / "phase8_ic_by_year.csv", index=False)
-    (EVAL_DIR / "phase8_summary.json").write_text(json.dumps(summary, indent=2, default=lambda o: o.item()))
+    (EVAL_DIR / "phase8_summary.json").write_text(json.dumps(summary, indent=2, default=lambda o: o.item()), encoding="utf-8")
     return {"stage1": stage1, "stage2": stage2, "summary": summary}
 
 

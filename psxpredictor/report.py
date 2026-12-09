@@ -127,7 +127,7 @@ def write_outputs(con, day: pd.DataFrame, df: pd.DataFrame, outlook: str | None 
             headlines.to_excel(xw, sheet_name="News", index=False)
 
     txt_path = config.OUTPUT_DIR / f"report_{d}.txt"
-    txt_path.write_text(_text_report(d, table, tr, outlook, focus, float(day["cash_share"].iloc[0])))
+    txt_path.write_text(_text_report(d, table, tr, outlook, focus, float(day["cash_share"].iloc[0])), encoding="utf-8")
     return {"csv": csv_path, "xlsx": xlsx_path, "txt": txt_path}
 
 
@@ -216,7 +216,7 @@ def write_evaluation() -> str:
         "", "Return by year:", bt.yearly.round(3).to_string(), "",
     ])
     config.OUTPUT_DIR.mkdir(exist_ok=True)
-    (config.OUTPUT_DIR / "evaluation.txt").write_text(text)
+    (config.OUTPUT_DIR / "evaluation.txt").write_text(text, encoding="utf-8")
     save_eval_artifacts(r)
     return text
 
@@ -239,4 +239,4 @@ def save_eval_artifacts(r: dict) -> None:
             "model": config.MODEL_KIND, "horizon": config.HORIZON, "cost": config.ROUND_TRIP_COST,
             "top_k": model.TOP_K, "regime_cash": config.REGIME_CASH, "lag": config.EXECUTION_LAG_DAYS,
             "overall_ic": {k: round(v, 4) for k, v in r["overall_ic"].items()}}
-    (EVAL_DIR / "meta.json").write_text(json.dumps(meta, indent=2))
+    (EVAL_DIR / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")

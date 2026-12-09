@@ -180,7 +180,7 @@ def load_eval(token: str) -> dict | None:
     if not (EVAL_DIR / "meta.json").exists() or not (EVAL_DIR / "metrics_by_year.csv").exists():
         return None   # none yet, or written by the pre-Phase 8 evaluation
     return {
-        "meta": json.loads((EVAL_DIR / "meta.json").read_text()),
+        "meta": json.loads((EVAL_DIR / "meta.json").read_text(encoding="utf-8")),
         "equity": pd.read_csv(EVAL_DIR / "equity.csv", index_col=0, parse_dates=True),
         "stats": pd.read_csv(EVAL_DIR / "stats.csv", index_col=0),
         "yearly": pd.read_csv(EVAL_DIR / "yearly_returns.csv", index_col=0),
@@ -291,7 +291,7 @@ def load_reviews(token: str) -> pd.DataFrame:
 @st.cache_data(max_entries=4)
 def load_alerts(token: str, fund_token: str, review_token: str, files: str) -> list:
     """Alerts for the current data, holdings and settings (files = their modification times)."""
-    tw = load_target(token, fund_token, config.TARGET_FILE.read_text())
+    tw = load_target(token, fund_token, config.TARGET_FILE.read_text(encoding="utf-8"))
     return _read(lambda con: alerts.check(con, buyplan.load_settings(), tw))
 
 
@@ -303,7 +303,7 @@ def load_dca(token: str) -> dict | None:
     return {"summary": pd.read_csv(d / "dca_summary.csv", index_col=0),
             "windows": pd.read_csv(d / "dca_windows.csv", index_col=0),
             "curves": pd.read_csv(d / "dca_curves.csv", index_col=0, parse_dates=True),
-            "decision": json.loads((d / "dca_decision.json").read_text())}
+            "decision": json.loads((d / "dca_decision.json").read_text(encoding="utf-8"))}
 
 
 DCA_LABELS = {"A": "A. Index (KMI-30 minus ETF fees)", "B": "B. 30 most traded stocks",
@@ -404,7 +404,7 @@ with tab_port:
                 st.plotly_chart(style(f, 320), width="stretch")
         with right:
             pos = summ["positions"]
-            tw = load_target(TOK["prices"], TOK["fund"], config.TARGET_FILE.read_text())
+            tw = load_target(TOK["prices"], TOK["fund"], config.TARGET_FILE.read_text(encoding="utf-8"))
             alloc = pd.DataFrame({"now": pos.set_index("symbol")["weight"]}).join(
                 tw.rename("target"), how="outer").fillna(0).sort_values("target")
             f = go.Figure()
@@ -456,13 +456,13 @@ with tab_port:
             st.rerun()
 
     with st.expander("Target settings (data/target.yaml)"):
-        txt = st.text_area("Settings", config.TARGET_FILE.read_text(), height=420, label_visibility="collapsed")
+        txt = st.text_area("Settings", config.TARGET_FILE.read_text(encoding="utf-8"), height=420, label_visibility="collapsed")
         if st.button("Save settings"):
             try:
                 import yaml
                 parsed = yaml.safe_load(txt)
                 assert isinstance(parsed, dict) and 0 <= float(parsed.get("core_share", 0.8)) <= 1
-                config.TARGET_FILE.write_text(txt)
+                config.TARGET_FILE.write_text(txt, encoding="utf-8")
                 st.session_state.pop("plan", None)
                 st.success("Saved.")
                 st.rerun()
@@ -938,7 +938,7 @@ with tab_reports:
         with left:
             st.markdown("**Daily report**")
             if rep:
-                st.code(rep.read_text(), language=None, wrap_lines=True)
+                st.code(rep.read_text(encoding="utf-8"), language=None, wrap_lines=True)
             else:
                 st.caption("No text report for this date.")
         with right:
@@ -967,13 +967,13 @@ with tab_reports:
                        "or run `python main.py buyplan`.")
         else:
             pf = st.selectbox("File", plans, format_func=lambda f: f.name)
-            st.code(pf.read_text(), language=None)
+            st.code(pf.read_text(encoding="utf-8"), language=None)
             st.download_button("Download", pf.read_bytes(), file_name=pf.name, mime="text/plain", key="dl_plan")
 
     ev_txt = out_dir / "evaluation.txt"
     if ev_txt.exists():
         with st.expander(f"Model evaluation report (written {pd.Timestamp(ev_txt.stat().st_mtime, unit='s'):%d %b %Y %H:%M})"):
-            st.code(ev_txt.read_text(), language=None)
+            st.code(ev_txt.read_text(encoding="utf-8"), language=None)
             st.download_button("Download evaluation (.txt)", ev_txt.read_bytes(), file_name=ev_txt.name,
                                mime="text/plain", key="dl_eval")
 
@@ -984,6 +984,6 @@ with tab_reports:
             st.caption("No logs yet. The scheduled jobs (`run_weekly.sh`, `run_buyplan.sh`, `run_news.sh`) write them here.")
         else:
             lf = st.selectbox("Log file", logs, format_func=lambda f: f.name)
-            lines = lf.read_text(errors="replace").splitlines()
+            lines = lf.read_text(encoding="utf-8", errors="replace").splitlines()
             st.caption(f"Last {min(len(lines), 300)} of {len(lines)} lines.")
             st.code("\n".join(lines[-300:]), language=None)

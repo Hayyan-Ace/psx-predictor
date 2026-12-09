@@ -171,7 +171,7 @@ def fit_calibration(preds: pd.DataFrame, col: str) -> dict:
            # (below 50% because a few big winners pull the average above the typical stock)
            "base_rate": float(p["target_rel"].mean())}
     config.DATA_DIR.mkdir(exist_ok=True)
-    CALIBRATION_PATH.write_text(json.dumps(cal, indent=2))
+    CALIBRATION_PATH.write_text(json.dumps(cal, indent=2), encoding="utf-8")
     return cal
 
 
@@ -181,14 +181,14 @@ def calibrated(pct: np.ndarray | pd.Series) -> np.ndarray:
     if not CALIBRATION_PATH.exists():
         log.warning("No calibration yet (run `main.py evaluate`); showing the score percentile instead")
         return pct
-    cal = json.loads(CALIBRATION_PATH.read_text())
+    cal = json.loads(CALIBRATION_PATH.read_text(encoding="utf-8"))
     return 1 / (1 + np.exp(-(cal["a"] + cal["b"] * pct)))
 
 
 def base_rate() -> float:
     """Chance a randomly picked stock beats the average (the no-edge level for prob_up)."""
     if CALIBRATION_PATH.exists():
-        return json.loads(CALIBRATION_PATH.read_text()).get("base_rate", 0.5)
+        return json.loads(CALIBRATION_PATH.read_text(encoding="utf-8")).get("base_rate", 0.5)
     return 0.5
 
 
