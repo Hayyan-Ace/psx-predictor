@@ -43,7 +43,7 @@ def _save_status(ok: bool, error: str | None, out: dict | None) -> None:
         status["credential_expires_at"] = out.get("credential_expires_at")
         status["model"] = next(iter(out.get("modelUsage") or {}), None)
     config.DATA_DIR.mkdir(exist_ok=True)
-    STATUS_FILE.write_text(json.dumps(status, indent=2))
+    STATUS_FILE.write_text(json.dumps(status, indent=2), encoding="utf-8")
     exp = status.get("credential_expires_at")
     if exp:
         left = datetime.fromisoformat(exp.replace("Z", "+00:00")) - datetime.now(timezone.utc)
@@ -53,7 +53,7 @@ def _save_status(ok: bool, error: str | None, out: dict | None) -> None:
 
 
 def read_status() -> dict | None:
-    return json.loads(STATUS_FILE.read_text()) if STATUS_FILE.exists() else None
+    return json.loads(STATUS_FILE.read_text(encoding="utf-8")) if STATUS_FILE.exists() else None
 
 
 def _run(mode: str, data: dict, schema: dict, effort: str) -> CallResult:
@@ -64,7 +64,9 @@ def _run(mode: str, data: dict, schema: dict, effort: str) -> CallResult:
         cmd += ["--model", config.CLAUDE_CODE_MODEL]
     prompt = f"/{SKILL} {mode}\n\n<data>\n{json.dumps(data, ensure_ascii=False)}\n</data>"
     try:
-        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=config.ROOT,
+        # explicit UTF-8: Windows would otherwise use its legacy code page and fail on −, Urdu, etc.
+        proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", cwd=config.ROOT,
                               timeout=config.CLAUDE_CODE_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         _save_status(False, "timed out", None)

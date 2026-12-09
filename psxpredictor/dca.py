@@ -255,7 +255,7 @@ def run(s: Settings | None = None) -> dict:
     curves.to_csv(OUT_DIR / "dca_curves.csv")
     (OUT_DIR / "dca_decision.json").write_text(json.dumps(
         {"settings": {"budget": s.budget, "orders": s.orders, "core_share": s.core_share, "n_stocks": s.n_stocks,
-                      "max_sector_weight": s.max_sector_weight, "fees": vars(s.fees)}} | decision, indent=2, default=str))
+                      "max_sector_weight": s.max_sector_weight, "fees": vars(s.fees)}} | decision, indent=2, default=str), encoding="utf-8")
     return {"summary": summary, "windows": win, "decision": decision}
 
 

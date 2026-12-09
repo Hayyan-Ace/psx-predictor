@@ -15,10 +15,20 @@ Two tools for Sharia-compliant investing on PSX, with output to local files and 
 See `ROADMAP.md` for the phases. Research, not investment advice.
 
 ## Setup
+Linux:
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
+.venv/bin/python main.py predict   # train this computer's model (~30 s; it isn't kept in git)
 ```
+Windows (PowerShell, Python 3.14; no WSL needed):
+```powershell
+py -3.14 -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python main.py predict
+```
+On Windows, use `.venv\Scripts\python` wherever this README says `python`. The `.sh` job scripts and
+`schedule.sh` (cron) are for Linux. Windows would use Task Scheduler instead.
 
 ## Commands
 | Command | What it does |

@@ -51,8 +51,10 @@ Don't reverse these without asking the owner.
     - Report results plainly, including when the simple option wins. It did in Phase 9: buying the index beat stock-picking.
 - **The repo must stay private.**
     - On 9 Dec 2026 the owner chose to share the development state between their own computers through git.
-    - That covers the DuckDB database, model files, `outputs/` (reports, evaluation results), the holdings,
+    - That covers the DuckDB database, `data/calibration.json`, `outputs/` (reports, evaluation results), the holdings,
       dividends and `target.yaml` files, and `.env` if one is created.
+    - Not the trained model (`data/model.joblib`): one pickled on Linux won't load on Windows (XGBoost reports
+      "input stream corrupted" even on the same version), so each computer trains its own. `predict` rebuilds it if missing.
     - Never make the repo public, or push it elsewhere, without asking.
     - Anything pushed stays in the git history, so before committing a real API key in `.env`, remind the owner of that.
 - **Commit the database only when it's safe.**
@@ -61,7 +63,11 @@ Don't reverse these without asking the owner.
       the weekly run or before switching computers), not on every code commit.
     - GitHub refuses files over 100 MB. If the database nears that, move it to Git LFS or stop committing it.
 - **Machine-specific files stay out of git:** `.venv`, `.idea`, `.mcp.json`, `.claude/settings.local.json`,
-  `data/claude_code_status.json` and `outputs/logs/`.
+  `data/claude_code_status.json`, `data/model.joblib` and `outputs/logs/`.
+- **Runs on Linux and Windows.** Built on Linux. Since 9 Dec 2026 it also runs natively on Windows 11 (Python 3.14,
+  no WSL needed). Keep code portable: `pathlib` paths, explicit `encoding="utf-8"` (see Traps), no shell-only steps
+  inside Python. The `.sh` job scripts and `schedule.sh` (cron) are Linux-only. On Windows, scheduled jobs will use
+  Task Scheduler, written when the owner asks.
 - **The tool gives research, not investment advice.** Keep that wording in reports. Don't tell the owner to buy or sell.
 
 ## Current state (as of 9 Dec 2026): Phases 1–9 done
@@ -125,13 +131,24 @@ Requirements docs (claude.ai), with the results recorded in each:
 
 The repo is `git@github.com:Hayyan-Ace/psx-predictor.git` (private).
 
-The repo carries the database, model and evaluation outputs, so a fresh clone works straight away:
+The repo carries the database and evaluation outputs, so a fresh clone works straight away. Only the model
+has to be trained on each computer (`predict`, about 30 seconds).
 
+Linux:
 ```bash
 git clone git@github.com:Hayyan-Ace/psx-predictor.git && cd psx-predictor
 python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # if TA-Lib won't install, install its C library first
+.venv/bin/python main.py predict       # trains this computer's model (~30 s)
 .venv/bin/streamlit run dashboard.py   # http://localhost:8501, with the committed data
 .venv/bin/python main.py weekly        # bring the data up to date (~11 min)
+```
+
+Windows (PowerShell; Python 3.14 from python.org, where every pinned package, TA-Lib included, has a ready-made wheel):
+```powershell
+git clone git@github.com:Hayyan-Ace/psx-predictor.git; cd psx-predictor
+py -3.14 -m venv .venv; .venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python main.py predict
+.venv\Scripts\streamlit run dashboard.py
 ```
 
 - **Pulling before work:** always `git pull` before working on another computer, so the database and holdings
@@ -139,7 +156,9 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # if TA-
   and re-run `main.py update`.
 - **Rebuilding from scratch** (if the database is missing or broken): `main.py update` (~10 min), then `evaluate`,
   `predict`, `fundamentals` and `dca`.
-- **Claude Code:** it must be installed at `~/.local/bin/claude` (`CLAUDE_CODE_BIN`) and signed in, so the Claude steps can run.
+- **Claude Code:** it must be installed and signed in, so the Claude steps can run. On Linux it's expected at
+  `~/.local/bin/claude` (`CLAUDE_CODE_BIN`, because cron has a minimal PATH). Elsewhere it's found on PATH
+  (on Windows, the WinGet install).
 - **Times:** the machine clock is assumed to be Pakistan time (PKT). `ingest.last_complete_day` uses PSX closing times: 15:50, and 16:50 on Fridays.
 
 ## Code map
@@ -197,6 +216,11 @@ The package is `psxpredictor/`, and `main.py` is the command line. See README fo
     - for sample holdings, point `config.HOLDINGS_CSV`, `DIVIDENDS_CSV` and `TARGET_FILE` at a scratch folder, and `PSX_DB_PATH` at a copy of the DB;
     - restart the running Streamlit server after changing package modules, because it caches imports.
 - **Self-matching commands:** don't use `pkill -f "<pattern>"` or `pgrep -f` from a shell whose own command line contains the pattern. It matches itself.
+- **Text encoding (Windows):**
+    - Windows Python defaults to the cp1252 code page, which crashes on "−", Urdu and many characters in headlines
+      and Claude's text.
+    - Always pass `encoding="utf-8"` to `read_text`, `write_text`, `open()` in text mode and `subprocess.run(text=True)`.
+    - `main.py` switches stdout and stderr to UTF-8. pandas CSV I/O is already UTF-8.
 
 ## How the owner likes to work
 

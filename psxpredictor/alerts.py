@@ -179,7 +179,7 @@ def write(con, alerts: list[Alert], review_text: str = "") -> str:
             "  ! = needs a decision or an action, - = for information\n\n" + to_text(alerts))
     if review_text:
         text += "\nCompany reviews (Claude, from the PSX data portal figures)\n\n" + review_text
-    (config.OUTPUT_DIR / f"alerts_{date.today()}.txt").write_text(text)
+    (config.OUTPUT_DIR / f"alerts_{date.today()}.txt").write_text(text, encoding="utf-8")
     return text
 
 

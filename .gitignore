@@ -13,6 +13,9 @@ __pycache__/
 .mcp.json
 .claude/settings.local.json
 data/claude_code_status.json
+# Trained model: an XGBoost model pickled on Linux won't load on Windows (and vice versa), so each
+# computer trains its own. main.py predict / daily / weekly retrain it (~30 s); predict rebuilds it if missing.
+data/model.joblib
 
 # DuckDB write-ahead log: commit only a checkpointed database (no job running)
 data/*.wal

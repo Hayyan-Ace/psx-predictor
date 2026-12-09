@@ -15,6 +15,7 @@
 """
 import argparse
 import logging
+import sys
 import warnings
 
 
@@ -42,6 +43,12 @@ def main() -> None:
     rv.add_argument("--symbol", action="append", help="review this company's latest results now (repeatable)")
     args = parser.parse_args()
 
+    # Windows consoles and scheduler logs default to a legacy code page; reports and Claude text can
+    # contain characters it lacks (−, Urdu), which would crash print(). UTF-8 works on every platform.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     # psxdata logs a warning for every flagged row; keep the output readable.
     logging.getLogger("psxdata").setLevel(logging.ERROR)
@@ -67,7 +74,7 @@ def main() -> None:
         print(report.write_evaluation())
     if args.cmd in ("predict", "daily", "weekly"):
         paths = report.run_daily(retrain=not getattr(args, "no_retrain", False))
-        print(paths["txt"].read_text())
+        print(paths["txt"].read_text(encoding="utf-8"))
         for k, v in paths.items():
             print(f"{k:>4}: {v}")
 
@@ -76,7 +83,7 @@ def main() -> None:
         from psxpredictor import buyplan
         plan = buyplan.build(args.budget, live_etf=not args.no_live)
         paths = buyplan.write(plan)
-        print(paths["txt"].read_text())
+        print(paths["txt"].read_text(encoding="utf-8"))
         for k, v in paths.items():
             print(f"{k:>4}: {v}")
     if args.cmd in ("fundamentals", "weekly"):

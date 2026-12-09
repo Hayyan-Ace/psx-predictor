@@ -20,9 +20,9 @@ DIV_COLS = ["date", "symbol", "amount", "purification", "note"]
 def ensure_files() -> None:
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     if not config.HOLDINGS_CSV.exists():
-        config.HOLDINGS_CSV.write_text(",".join(TRADE_COLS) + "\n")
+        config.HOLDINGS_CSV.write_text(",".join(TRADE_COLS) + "\n", encoding="utf-8")
     if not config.DIVIDENDS_CSV.exists():
-        config.DIVIDENDS_CSV.write_text(",".join(DIV_COLS) + "\n")
+        config.DIVIDENDS_CSV.write_text(",".join(DIV_COLS) + "\n", encoding="utf-8")
 
 
 def load_trades() -> pd.DataFrame:
@@ -203,6 +203,6 @@ def write_summary() -> str:
     text = summary_text(s)
     if not s.get("empty"):
         config.OUTPUT_DIR.mkdir(exist_ok=True)
-        (config.OUTPUT_DIR / f"holdings_{s['as_of']}.txt").write_text(text)
+        (config.OUTPUT_DIR / f"holdings_{s['as_of']}.txt").write_text(text, encoding="utf-8")
         s["positions"].to_csv(config.OUTPUT_DIR / f"holdings_{s['as_of']}.csv", index=False)
     return text

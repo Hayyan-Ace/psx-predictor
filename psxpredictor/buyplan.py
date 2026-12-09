@@ -51,7 +51,7 @@ HEADER = """\
 def load_settings() -> dict:
     if not config.TARGET_FILE.exists():
         save_settings(DEFAULTS)
-    user = yaml.safe_load(config.TARGET_FILE.read_text()) or {}
+    user = yaml.safe_load(config.TARGET_FILE.read_text(encoding="utf-8")) or {}
     s = DEFAULTS | user
     s["fees"] = DEFAULTS["fees"] | (user.get("fees") or {})
     return s
@@ -59,7 +59,7 @@ def load_settings() -> dict:
 
 def save_settings(s: dict) -> None:
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    config.TARGET_FILE.write_text(HEADER + "\n" + yaml.safe_dump(s, sort_keys=False))
+    config.TARGET_FILE.write_text(HEADER + "\n" + yaml.safe_dump(s, sort_keys=False), encoding="utf-8")
 
 
 def target_weights(s: dict, panel: longterm.Panel, sharia: set[str],
@@ -214,11 +214,11 @@ def write(plan: dict) -> dict:
     d = plan["date"]
     txt = config.OUTPUT_DIR / f"buyplan_{d}.txt"
     csv = config.OUTPUT_DIR / f"buyplan_{d}.csv"
-    txt.write_text(to_text(plan))
+    txt.write_text(to_text(plan), encoding="utf-8")
     plan["orders"].to_csv(csv, index=False)
     return {"txt": txt, "csv": csv}
 
 
 def backtest_decision() -> dict | None:
     p = config.OUTPUT_DIR / "eval" / "dca_decision.json"
-    return json.loads(p.read_text()) if p.exists() else None
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
