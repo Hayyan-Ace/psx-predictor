@@ -83,8 +83,30 @@ Windows (PowerShell):
 Stop it with Ctrl+C in that terminal. If Windows Firewall asks about Python, choose **Private networks**
 (lets other devices on your home Wi-Fi open it) or cancel (this PC only).
 
+**Time periods.**
+- **Charts** have a period picker:
+    - holdings value, the routine backtest and the stock chart: 1W, 1M, 3M, 6M, 1Y, 3Y, 5Y, All;
+    - the model's growth chart: 1M to All, because it moves in 5-day steps.
+- **Tables and tiles** show price changes over 1D, 1W, 1M, 1Y and 5Y. This covers the ranking table, your
+  holdings, the long-term list, the KMI-30 and KSE-100 tiles, and the selected stock.
+- **1D** is the change since the previous session. Prices are daily closes, so there's no intraday chart:
+  PSX's intraday feed refuses scripts.
+- **Adjustments:** changes are adjusted for bonus shares and splits but leave out cash dividends.
+
 Opens http://localhost:8501 with seven tabs:
-- **Portfolio** — alerts at the top; make a buy plan for today's budget (alerts, orders, target vs holdings), your holdings' value, XIRR and benchmark, allocation vs target, a table to record trades and dividends, the target settings, today's long-term stock list (with P/E, dividend yield and the company check), Claude's company reviews, and the backtest of your routine
+- **Portfolio** — a one-line summary, plus a warning when an alert needs action, then four sub-tabs:
+  - *🛒 Buy day*: alerts, then three steps: make the plan for today's budget (orders, fees, left over),
+    place the orders, record the fills
+  - *📊 Holdings*: value, XIRR and the KMI-30 benchmark, value vs money put in, allocation vs target, positions,
+    and the table to record trades and dividends
+  - *📋 Stock list*: today's long-term list (P/E, dividend yield, company check) and Claude's company reviews
+  - *🎯 Strategy*: your target in plain words, the settings editor, and the backtest of your routine behind it
+- **Market**:
+  - a chart of the KMI All Share index (all ~297 Sharia stocks), KMI-30, KSE-100 and the two Sharia ETFs,
+    with a period picker;
+  - one line shows the actual level, and several lines are compared as % change from the start of the period;
+  - price changes over 1D, 1W, 1M, 1Y and 5Y;
+  - the 9 ETFs listed on PSX and why only MIIETF and MZNPETF are Sharia-compliant.
 - **Short-term picks** — market tiles (KMI-30, KSE-100, policy rate, USD/PKR) and the ranked list with chance-to-beat-the-market bars, suggested weights and the market-filter status
 - **News** — Claude's outlook for the day's candidates and the tagged headlines
 - **Stock** — company financials from PSX (annual, quarterly, ratios) with Claude's latest review; candlestick chart with SMA 50/200, volume, the model's out-of-sample chance to beat the market over time, and how this stock's returns varied with model confidence

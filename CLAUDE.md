@@ -32,6 +32,10 @@ Don't reverse these without asking the owner.
 - **Sharia-compliant only.**
     - Stocks: the KMI All Share index (`KMIALLSHR`, about 297 names). KMI-30 is used as the core index and benchmark.
     - ETFs: only **MIIETF** (Mahaana, tracks MII30, 30 stocks) and **MZNPETF** (Meezan, tracks MZNPI, 12 stocks).
+      PSX lists 9 ETFs. On 9 Dec 2026 their index holdings were checked against KMI All Share: the other 7 hold
+      conventional banks, non-compliant stocks or T-bills (table `PSX_ETFS` in `dashboard.py`, Market tab).
+    - `KMIALLSHR` index prices are downloaded for the Market tab only (`config.CHART_INDICES`). Keep it out of
+      `MARKET_INDICES`, which feeds the model's features.
 - **Output goes to local files** (CSV/XLSX/TXT in `outputs/`) and the local Streamlit dashboard. No Telegram, no cloud hosting.
 - **Claude runs through headless Claude Code on the owner's Claude Pro plan, not the API.**
     - The owner will not buy API credits.
@@ -200,6 +204,9 @@ The package is `psxpredictor/`, and `main.py` is the command line. See README fo
 - **Corporate actions:**
     - moves beyond the about 10% daily price limit are treated as splits or bonus issues and back-adjusted;
     - cash dividends are not adjusted;
+    - the ETFs trade thinly, and one-off bad prints get mis-flagged as corporate actions (MIIETF on 26 Nov 2024,
+      13 May 2025, 20 Jun 2025 and 24 Aug 2026; the June 2025 drop may be a dividend). So use raw ETF closes for
+      returns, as the dashboard's `load_returns` does. Backtests use KMI-30, which has no false flags;
     - index lists append XD/XB/XR to symbols. `normalize_symbol` strips them and `ca_flag` keeps them.
 - **psxdata quirks:**
     - it logs warnings for every flagged row, so set the `psxdata` logger to ERROR;

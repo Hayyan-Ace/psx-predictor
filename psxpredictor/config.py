@@ -23,6 +23,10 @@ TRADABLE_MIN_HISTORY = 250   # trading days of history before a stock can be pic
 
 # Index series stored alongside stocks, used as market features.
 MARKET_INDICES = ["KMI30", "KSE100"]
+# Indices downloaded only for the dashboard's Market tab. Never model inputs: adding to MARKET_INDICES above
+# would change the model's market features (re-run evaluate if you ever do that on purpose).
+CHART_INDICES = ["KMIALLSHR"]
+INDEX_LABELS = {"KMIALLSHR": "KMI All Share", "KMI30": "KMI-30", "KSE100": "KSE-100"}
 
 HISTORY_START = date(2016, 12, 1)
 

@@ -165,7 +165,7 @@ def update_all() -> None:
     con = db.connect()
     try:
         symbols = update_universe(con)
-        update_prices(con, symbols + config.MARKET_INDICES + config.SHARIA_ETFS)
+        update_prices(con, symbols + config.MARKET_INDICES + config.CHART_INDICES + config.SHARIA_ETFS)
         update_fx(con)
         summary = con.execute(
             "SELECT count(DISTINCT symbol), count(*), min(date), max(date) FROM prices").fetchall()[0]

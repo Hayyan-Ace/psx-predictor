@@ -55,6 +55,67 @@ def style(fig: go.Figure, height: int = 420) -> go.Figure:
     return fig
 
 
+# ---------- time periods (charts and price changes) ----------
+# Prices are daily closes, so the shortest chart is 1 week. "1D" exists only as a price change (vs the previous
+# session): PSX's intraday feed refuses scripts (403), and we don't work around refusals.
+PERIODS = {"1W": pd.DateOffset(weeks=1), "1M": pd.DateOffset(months=1), "3M": pd.DateOffset(months=3),
+           "6M": pd.DateOffset(months=6), "1Y": pd.DateOffset(years=1), "3Y": pd.DateOffset(years=3),
+           "5Y": pd.DateOffset(years=5)}
+CHART_PERIODS = [*PERIODS, "All"]
+RETURN_PERIODS = ["1D", "1W", "1M", "1Y", "5Y"]
+PERIOD_WORDS = {"1D": "1 day", "1W": "1 week", "1M": "1 month", "3M": "3 months", "6M": "6 months",
+                "1Y": "1 year", "3Y": "3 years", "5Y": "5 years", "All": "all history"}
+RET_COLS = {p: f"{p} %" for p in RETURN_PERIODS}   # table column names
+
+
+def pick_period(where, label: str, key: str, default: str, options: list[str] = CHART_PERIODS) -> str:
+    """A period selector; clicking the selected option again clears it, so fall back to the default."""
+    return where.segmented_control(label, options, default=default, key=key) or default
+
+
+def since(frame, period: str):
+    """Rows of a date-indexed frame or series within `period` of its last date ("All" = everything)."""
+    if period not in PERIODS or len(frame) == 0:
+        return frame
+    return frame[frame.index >= frame.index.max() - PERIODS[period]]
+
+
+def trailing_returns(close: pd.DataFrame, periods: list[str] = RETURN_PERIODS) -> pd.DataFrame:
+    """Price change of each column (dates x symbols) up to its latest close. 1D = vs the previous session; the
+    others vs the last close on or before the same date 1 week/month/year earlier. Blank without enough history."""
+    out = {}
+    for sym, s in close.items():
+        s = s.dropna()
+        if len(s) < 2:
+            continue
+        end, last, r = s.index[-1], s.iloc[-1], {}
+        for p in periods:
+            if p == "1D":
+                base = s.iloc[-2]
+            else:
+                cut = end - PERIODS[p]
+                base = s.asof(cut) if s.index[0] <= cut else np.nan
+            r[p] = last / base - 1
+        out[sym] = r
+    return pd.DataFrame.from_dict(out, orient="index").reindex(columns=periods)
+
+
+def with_returns(table: pd.DataFrame, rets: pd.DataFrame, key: str = "symbol", at: int | None = None) -> pd.DataFrame:
+    """Add the RET_COLS columns (in %) to a table, looked up by its `key` column; at = insert position."""
+    add = (rets.rename(columns=RET_COLS) * 100).round(2)
+    out = table.drop(columns=[c for c in RET_COLS.values() if c in table])
+    vals = add.reindex(out[key].to_numpy())
+    at = len(out.columns) if at is None else at
+    for i, c in enumerate(RET_COLS.values()):
+        out.insert(at + i, c, vals[c].to_numpy())
+    return out
+
+
+RET_CONFIG = {c: st.column_config.NumberColumn(c, format="%+.2f") for c in RET_COLS.values()}
+RET_NOTE = ("Price changes (1D = since the previous session) are adjusted for bonus shares and splits but leave out "
+            "cash dividends.")
+
+
 # ---------- data loading (cached; connections closed straight away) ----------
 def _read(fn):
     try:
@@ -251,14 +312,25 @@ else:
     st.stop()
 today = today.sort_values("rank")
 
-tab_port, tab_today, tab_news, tab_stock, tab_track, tab_model, tab_reports = st.tabs(
-    ["Portfolio", "Short-term picks", "News", "Stock", "Track record", "Model", "Reports"])
+tab_port, tab_market, tab_today, tab_news, tab_stock, tab_track, tab_model, tab_reports = st.tabs(
+    ["Portfolio", "Market", "Short-term picks", "News", "Stock", "Track record", "Model", "Reports"])
 
 # ================= PORTFOLIO (Phase 9: long-term, buy 3-4 times a month) =================
 @st.cache_resource(max_entries=1, show_spinner="Loading prices for the long-term list…")
 def load_panel(token: str) -> longterm.Panel:
     """Shared, read-only price panel; rebuilt when the prices fingerprint changes (one copy kept)."""
     return longterm.load_panel()
+
+
+@st.cache_data(max_entries=2, show_spinner="Working out price changes…")
+def load_returns(token: str) -> pd.DataFrame:
+    """1D/1W/1M/1Y/5Y price changes: stocks from the bonus/split-adjusted panel; indices and ETFs from raw closes.
+    Neither has bonus issues or splits, and the ETFs' thin trading leaves one-off bad prints (MIIETF 18.68 on
+    24 Aug 2026, back to 16.72 the next day) that the split detector would mistake for corporate actions."""
+    unadjusted = config.MARKET_INDICES + config.CHART_INDICES + config.SHARIA_ETFS
+    close = load_panel(token).close.drop(columns=unadjusted, errors="ignore")
+    r = raw[raw["symbol"].isin(unadjusted)].pivot(index="date", columns="symbol", values="close")
+    return pd.concat([trailing_returns(close), trailing_returns(r.sort_index())])
 
 
 @st.cache_data(max_entries=4, show_spinner="Scoring the long-term list…")
@@ -312,247 +384,397 @@ DCA_COLOURS = {"A": "kmi30", "B": "equal", "C": "momentum", "D": "model"}
 
 with tab_port:
     settings = buyplan.load_settings()
-    st.subheader("Long-term portfolio")
-    st.caption(f"Target: **{settings['core_share']:.0%} Sharia ETFs** "
-               f"({', '.join(k for k, v in settings['core_etfs'].items() if v > 0)}) and "
-               f"**{1 - settings['core_share']:.0%} stocks** "
-               f"({'the long-term list' if settings['stocks'] == 'auto' else 'your list'}, "
-               f"{settings['n_stocks']} names). Never sells: new money fills the gaps. Edit the target below.")
-
-    # ---- alerts ----
-    al = load_alerts(TOK["prices"], TOK["fund"], TOK["reviews"],
-                     _mtimes(config.HOLDINGS_CSV, config.TARGET_FILE, config.DIVIDENDS_CSV))
-    if al:
-        st.markdown(f"#### Alerts ({sum(a.level == 'action' for a in al)} need action)")
-        for a in al:
-            (st.warning if a.level == "action" else st.info)(a.message, icon="⚠️" if a.level == "action" else "ℹ️")
-
-    # ---- buy plan ----
-    st.markdown("#### Buy plan")
-    c1, c2, c3 = st.columns([2, 2, 3])
-    budget = c1.number_input("Budget for this buy day (Rs)", min_value=1000, step=5000,
-                             value=int(settings["budget"]))
-    live = c2.checkbox("Read live ETF price and iNAV from PSX", value=True)
-    # a plan is tied to the data, holdings and settings it was made from
-    plan_key = (TOK["prices"], TOK["fund"], _mtimes(config.HOLDINGS_CSV, config.TARGET_FILE))
-    if c1.button("Make buy plan", type="primary"):
-        try:
-            st.session_state["plan"] = buyplan.build(budget, live_etf=live, panel=load_panel(TOK["prices"]))
-            st.session_state["plan_key"] = plan_key
-        except duckdb.IOException:
-            st.warning("The database is busy (a data update is running). Try again in a minute.")
-    if "plan" in st.session_state and st.session_state.get("plan_key") != plan_key:
-        st.session_state.pop("plan")
-        st.info("Prices, holdings or settings changed since the last plan. Click **Make buy plan** again.")
-    plan = st.session_state.get("plan")
-    if plan:
-        shown = {a.message for a in al}
-        for a in plan["alerts"]:
-            if a not in shown:   # e.g. the ETF price vs iNAV check made with live prices
-                st.warning(a)
-        if plan["orders"].empty:
-            st.info("No orders: the budget is too small for one share of the most underweight holding.")
-        else:
-            st.dataframe(plan["orders"], hide_index=True, width="stretch",
-                         column_config={"amount": st.column_config.NumberColumn("amount (Rs)", format="%,d"),
-                                        "est_fees": st.column_config.NumberColumn("fees (Rs)", format="%,d")})
-            st.caption(f"Prices: close of {plan['price_date']} (ETFs: live if available). Left over: "
-                       f"Rs {plan['leftover']:,.0f}. Place limit orders with your broker, then record the fills below.")
-        d1, d2, _ = st.columns([1, 1, 3])
-        d1.download_button("Plan (.txt)", buyplan.to_text(plan), file_name=f"buyplan_{plan['date']}.txt",
-                           width="stretch")
-        if d2.button("Save to outputs/", width="stretch"):
-            p = buyplan.write(plan)
-            st.success(f"Saved {p['txt'].name} and {p['csv'].name}")
-        with st.expander("Target vs holdings after these orders"):
-            st.dataframe(plan["weights"], width="stretch")
-
-    # ---- holdings ----
-    st.markdown("#### Holdings")
+    etf_names = ", ".join(k for k, v in settings["core_etfs"].items() if v > 0)
+    target_line = (f"**{settings['core_share']:.0%} Sharia ETFs** ({etf_names}) and "
+                   f"**{1 - settings['core_share']:.0%} stocks** "
+                   f"({'the long-term list' if settings['stocks'] == 'auto' else 'your list'}, "
+                   f"{settings['n_stocks']} names)")
     try:
         summ = _read(portfolio.summary)
         hist = _read(portfolio.history)
+        holdings_error = None
     except Exception as e:  # a malformed CSV row shouldn't break the page
-        st.error(f"Couldn't read your holdings files: {e}")
-        summ, hist = {"empty": True, "positions": pd.DataFrame()}, pd.DataFrame()
-    if summ.get("empty"):
-        st.info("No trades recorded yet. Add them in the table below (or edit `data/holdings.csv`).")
-    else:
-        fmt = lambda x: "—" if pd.isna(x) else f"{x:.1%}"
-        k = st.columns(4)
-        k[0].metric("Value", f"Rs {summ['value']:,.0f}", f"Rs {summ['gain']:+,.0f} incl. dividends")
-        k[1].metric("Net money put in", f"Rs {summ['net_invested']:,.0f}",
-                    f"dividends Rs {summ['dividends']:,.0f}", delta_color="off", delta_arrow="off")
-        k[2].metric("Your return (XIRR)", fmt(summ["xirr_with_dividends"]),
-                    f"price only {fmt(summ['xirr_price_only'])}", delta_color="off", delta_arrow="off",
-                    help="Annual return that accounts for when each rupee went in. Blank under a month of history.")
-        if "benchmark_xirr" in summ:
-            k[3].metric("Same rupees in KMI-30", fmt(summ["benchmark_xirr"]),
-                        f"Rs {summ['benchmark_value']:,.0f} now", delta_color="off", delta_arrow="off",
-                        help="Your net cash flows, on the same dates, into KMI-30 minus 1.2% a year of ETF fees. "
-                             "Price only: an ETF's dividends would add to it.")
-        left, right = st.columns([3, 2])
-        with left:
-            if not hist.empty:
+        summ, hist, holdings_error = {"empty": True, "positions": pd.DataFrame()}, pd.DataFrame(), e
+    al = load_alerts(TOK["prices"], TOK["fund"], TOK["reviews"],
+                     _mtimes(config.HOLDINGS_CSV, config.TARGET_FILE, config.DIVIDENDS_CSV))
+    n_action = sum(a.level == "action" for a in al)
+
+    st.subheader("Long-term portfolio")
+    st.caption(f"Target: {target_line}. Never sells: each buy day's money fills the biggest gaps. "
+               + ("No holdings recorded yet." if summ.get("empty") else
+                  f"Holdings worth Rs {summ['value']:,.0f} (prices of {summ['as_of']:%d %b %Y})."))
+    if n_action:
+        st.warning(f"{n_action} alert{'s' if n_action > 1 else ''} need{'' if n_action > 1 else 's'} action: "
+                   "see **Buy day**.", icon="⚠️")
+
+    sub_buy, sub_hold, sub_list, sub_strat = st.tabs(["🛒 Buy day", "📊 Holdings", "📋 Stock list", "🎯 Strategy"])
+
+    # ---------------- Buy day: everything needed to act today, nothing else ----------------
+    with sub_buy:
+        if al:
+            with st.expander(f"Alerts: {n_action} need action, {len(al) - n_action} for information",
+                             expanded=bool(n_action)):
+                for a in sorted(al, key=lambda a: a.level != "action"):
+                    (st.warning if a.level == "action" else st.info)(a.message,
+                                                                     icon="⚠️" if a.level == "action" else "ℹ️")
+        else:
+            st.success("No alerts.", icon="✅")
+
+        with st.container(border=True):
+            st.markdown("**1. Make the plan**")
+            st.caption(f"Aims your holdings at the target: {target_line}. Change it in **Strategy**.")
+            c1, c2, c3 = st.columns([2, 3, 2], vertical_alignment="bottom")
+            budget = c1.number_input("Budget for this buy day (Rs)", min_value=1000, step=5000,
+                                     value=int(settings["budget"]))
+            live = c2.checkbox("Read live ETF price and iNAV from PSX", value=True,
+                               help="Checks the ETF isn't trading more than "
+                                    f"{settings['etf_max_premium']:.0%} above the value of what it holds.")
+            # a plan is tied to the data, holdings and settings it was made from
+            plan_key = (TOK["prices"], TOK["fund"], _mtimes(config.HOLDINGS_CSV, config.TARGET_FILE))
+            if c3.button("Make buy plan", type="primary", width="stretch"):
+                try:
+                    st.session_state["plan"] = buyplan.build(budget, live_etf=live, panel=load_panel(TOK["prices"]))
+                    st.session_state["plan_key"] = plan_key
+                except duckdb.IOException:
+                    st.warning("The database is busy (a data update is running). Try again in a minute.")
+            if "plan" in st.session_state and st.session_state.get("plan_key") != plan_key:
+                st.session_state.pop("plan")
+                st.info("Prices, holdings or settings changed since the last plan. Click **Make buy plan** again.")
+
+        plan = st.session_state.get("plan")
+        with st.container(border=True):
+            st.markdown("**2. Place the orders** with your broker")
+            if not plan:
+                st.caption("Make a plan first.")
+            else:
+                shown = {a.message for a in al}
+                for a in plan["alerts"]:
+                    if a not in shown:   # e.g. the ETF price vs iNAV check made with live prices
+                        st.warning(a)
+                if plan["orders"].empty:
+                    st.info("No orders: the budget is too small for one share of the most underweight holding.")
+                else:
+                    o = plan["orders"]
+                    k = st.columns(4)
+                    k[0].metric("To invest", f"Rs {o['amount'].sum():,.0f}", f"of Rs {plan['budget']:,.0f}",
+                                delta_color="off", delta_arrow="off")
+                    k[1].metric("Estimated fees", f"Rs {o['est_fees'].sum():,.0f}")
+                    k[2].metric("Left over", f"Rs {plan['leftover']:,.0f}",
+                                help="Carried to the next buy day: whole shares only, and orders below "
+                                     f"Rs {settings['min_order']:,.0f} cost too much in minimum fees.")
+                    k[3].metric("Orders", len(o))
+                    st.dataframe(o, hide_index=True, width="stretch",
+                                 column_config={"amount": st.column_config.NumberColumn("amount (Rs)", format="%,d"),
+                                                "est_fees": st.column_config.NumberColumn("fees (Rs)", format="%,d"),
+                                                "price": st.column_config.NumberColumn(format="%.2f")})
+                    st.caption(f"Prices: close of {plan['price_date']} (ETFs: live if available). Use limit orders "
+                               "and check the live price first.")
+                d1, d2, _ = st.columns([1, 1, 3])
+                d1.download_button("Plan (.txt)", buyplan.to_text(plan), file_name=f"buyplan_{plan['date']}.txt",
+                                   width="stretch")
+                if d2.button("Save to outputs/", width="stretch"):
+                    p = buyplan.write(plan)
+                    st.success(f"Saved {p['txt'].name} and {p['csv'].name}")
+                with st.expander("Target vs holdings after these orders"):
+                    st.dataframe(plan["weights"], width="stretch")
+
+        with st.container(border=True):
+            st.markdown("**3. Record what you bought**")
+            st.caption("Add the fills from your broker's contract note under **Holdings → Record trades and "
+                       "dividends**, so the next plan starts from what you really own.")
+
+    # ---------------- Holdings: how the portfolio is doing ----------------
+    with sub_hold:
+        if holdings_error is not None:
+            st.error(f"Couldn't read your holdings files: {holdings_error}")
+        if summ.get("empty"):
+            st.info("No trades recorded yet. Add them below (or edit `data/holdings.csv`).")
+        else:
+            fmt = lambda x: "—" if pd.isna(x) else f"{x:.1%}"
+            k = st.columns(4)
+            k[0].metric("Value", f"Rs {summ['value']:,.0f}", f"Rs {summ['gain']:+,.0f} incl. dividends")
+            k[1].metric("Net money put in", f"Rs {summ['net_invested']:,.0f}",
+                        f"dividends Rs {summ['dividends']:,.0f}", delta_color="off", delta_arrow="off")
+            k[2].metric("Your return (XIRR)", fmt(summ["xirr_with_dividends"]),
+                        f"price only {fmt(summ['xirr_price_only'])}", delta_color="off", delta_arrow="off",
+                        help="Annual return that accounts for when each rupee went in. Blank under a month of history.")
+            if "benchmark_xirr" in summ:
+                k[3].metric("Same rupees in KMI-30", fmt(summ["benchmark_xirr"]),
+                            f"Rs {summ['benchmark_value']:,.0f} now", delta_color="off", delta_arrow="off",
+                            help="Your net cash flows, on the same dates, into KMI-30 minus 1.2% a year of ETF fees. "
+                                 "Price only: an ETF's dividends would add to it.")
+            left, right = st.columns([3, 2])
+            with left:
+                st.markdown("**Value vs money put in**")
+                if not hist.empty:
+                    hp = pick_period(st, "Period", "hold_period", "All")
+                    h = since(hist, hp)
+                    f = go.Figure()
+                    f.add_trace(go.Scatter(x=h.index, y=h["net_invested"], name="Net money put in",
+                                           line=dict(color=C["muted"], width=2, shape="hv", dash="dot"),
+                                           hovertemplate="Rs %{y:,.0f}"))
+                    f.add_trace(go.Scatter(x=h.index, y=h["value"], name="Value",
+                                           line=dict(color=C["model"], width=2), hovertemplate="Rs %{y:,.0f}"))
+                    f.update_yaxes(tickprefix="Rs ", tickformat="~s")
+                    st.plotly_chart(style(f, 320), width="stretch")
+                    if len(h) >= 2:
+                        dv = h["value"].iloc[-1] - h["value"].iloc[0]
+                        dn = h["net_invested"].iloc[-1] - h["net_invested"].iloc[0]
+                        st.caption(f"Over {PERIOD_WORDS[hp]} (from {h.index[0]:%d %b %Y}): value {dv:+,.0f} Rs, "
+                                   f"of which new money {dn:+,.0f} Rs and market moves {dv - dn:+,.0f} Rs (price "
+                                   f"only, dividends not included). Your return as a yearly rate is the XIRR above.")
+            with right:
+                st.markdown("**Allocation: now vs target**")
+                pos = summ["positions"]
+                tw = load_target(TOK["prices"], TOK["fund"], config.TARGET_FILE.read_text(encoding="utf-8"))
+                alloc = pd.DataFrame({"now": pos.set_index("symbol")["weight"]}).join(
+                    tw.rename("target"), how="outer").fillna(0).sort_values("target")
                 f = go.Figure()
-                f.add_trace(go.Scatter(x=hist.index, y=hist["net_invested"], name="Net money put in",
-                                       line=dict(color=C["muted"], width=2, shape="hv", dash="dot"),
-                                       hovertemplate="Rs %{y:,.0f}"))
-                f.add_trace(go.Scatter(x=hist.index, y=hist["value"], name="Value",
-                                       line=dict(color=C["model"], width=2), hovertemplate="Rs %{y:,.0f}"))
-                f.update_yaxes(tickprefix="Rs ", tickformat="~s")
-                st.plotly_chart(style(f, 320), width="stretch")
-        with right:
-            pos = summ["positions"]
-            tw = load_target(TOK["prices"], TOK["fund"], config.TARGET_FILE.read_text(encoding="utf-8"))
-            alloc = pd.DataFrame({"now": pos.set_index("symbol")["weight"]}).join(
-                tw.rename("target"), how="outer").fillna(0).sort_values("target")
-            f = go.Figure()
-            f.add_trace(go.Bar(y=alloc.index, x=alloc["target"] * 100, name="Target", orientation="h",
-                               marker_color=C["muted"], hovertemplate="%{x:.1f}%"))
-            f.add_trace(go.Bar(y=alloc.index, x=alloc["now"] * 100, name="Now", orientation="h",
-                               marker_color=C["model"], hovertemplate="%{x:.1f}%"))
-            f.update_layout(barmode="group", bargap=0.3, bargroupgap=0.1)
-            f.update_xaxes(ticksuffix="%")
-            f.update_layout(hovermode="y unified")
-            st.plotly_chart(style(f, max(260, 26 * len(alloc) + 80)), width="stretch")
-        st.dataframe(pos, hide_index=True, width="stretch",
-                     column_config={"weight": st.column_config.NumberColumn(format="percent"),
-                                    "gain_pct": st.column_config.NumberColumn("gain %", format="percent"),
-                                    "value": st.column_config.NumberColumn(format="%,.0f"),
-                                    "cost": st.column_config.NumberColumn(format="%,.0f"),
-                                    "gain": st.column_config.NumberColumn(format="%,.0f")})
+                f.add_trace(go.Bar(y=alloc.index, x=alloc["target"] * 100, name="Target", orientation="h",
+                                   marker_color=C["muted"], hovertemplate="%{x:.1f}%"))
+                f.add_trace(go.Bar(y=alloc.index, x=alloc["now"] * 100, name="Now", orientation="h",
+                                   marker_color=C["model"], hovertemplate="%{x:.1f}%"))
+                f.update_layout(barmode="group", bargap=0.3, bargroupgap=0.1)
+                f.update_xaxes(ticksuffix="%")
+                f.update_layout(hovermode="y unified")
+                st.plotly_chart(style(f, max(260, 26 * len(alloc) + 80)), width="stretch")
+            st.markdown("**Positions**")
+            st.dataframe(with_returns(pos, load_returns(TOK["prices"])), hide_index=True, width="stretch",
+                         column_config={"weight": st.column_config.NumberColumn(format="percent"),
+                                        "gain_pct": st.column_config.NumberColumn("gain %", format="percent"),
+                                        "value": st.column_config.NumberColumn(format="%,.0f"),
+                                        "cost": st.column_config.NumberColumn(format="%,.0f"),
+                                        "gain": st.column_config.NumberColumn(format="%,.0f")} | RET_CONFIG)
+            st.caption(RET_NOTE)
 
-    with st.expander("Record trades and dividends", expanded=summ.get("empty", True)):
-        st.caption("Buys: positive quantity; sells: negative; bonus shares: a row with price 0. Fees in rupees "
-                   "(commission + taxes from your broker's contract note). Saved to `data/holdings.csv` and "
-                   "`data/dividends.csv`.")
-        trades = portfolio.load_trades()
-        trades["date"] = pd.to_datetime(trades["date"]).dt.date
-        ed = st.data_editor(trades, num_rows="dynamic", width="stretch", key="ed_trades",
-                            column_config={"date": st.column_config.DateColumn(required=True),
-                                           "symbol": st.column_config.TextColumn(required=True),
-                                           "quantity": st.column_config.NumberColumn(required=True),
-                                           "price": st.column_config.NumberColumn(required=True, format="%.2f"),
-                                           "fees": st.column_config.NumberColumn(format="%.0f")})
-        if st.button("Save trades"):
-            ed = ed.dropna(subset=["date", "symbol"])
-            ed["symbol"] = ed["symbol"].str.strip().str.upper()
-            ed.fillna({"fees": 0, "note": ""}).to_csv(config.HOLDINGS_CSV, index=False)
-            st.success(f"Saved {len(ed)} trade(s).")
-            st.rerun()
-        divs = portfolio.load_dividends()
-        divs["date"] = pd.to_datetime(divs["date"]).dt.date
-        ed2 = st.data_editor(divs, num_rows="dynamic", width="stretch", key="ed_divs",
-                             column_config={"date": st.column_config.DateColumn(required=True),
-                                            "amount": st.column_config.NumberColumn("amount (Rs, after tax)",
-                                                                                    required=True),
-                                            "purification": st.column_config.NumberColumn("purification (Rs)")})
-        if st.button("Save dividends"):
-            ed2 = ed2.dropna(subset=["date", "symbol"])
-            ed2["symbol"] = ed2["symbol"].str.strip().str.upper()
-            ed2.fillna({"purification": 0, "note": ""}).to_csv(config.DIVIDENDS_CSV, index=False)
-            st.success(f"Saved {len(ed2)} dividend(s).")
-            st.rerun()
-
-    with st.expander("Target settings (data/target.yaml)"):
-        txt = st.text_area("Settings", config.TARGET_FILE.read_text(encoding="utf-8"), height=420, label_visibility="collapsed")
-        if st.button("Save settings"):
-            try:
-                import yaml
-                parsed = yaml.safe_load(txt)
-                assert isinstance(parsed, dict) and 0 <= float(parsed.get("core_share", 0.8)) <= 1
-                config.TARGET_FILE.write_text(txt, encoding="utf-8")
-                st.session_state.pop("plan", None)
-                st.success("Saved.")
+        with st.expander("Record trades and dividends", expanded=summ.get("empty", True)):
+            st.caption("Buys: positive quantity; sells: negative; bonus shares: a row with price 0. Fees in rupees "
+                       "(commission + taxes from your broker's contract note). Saved to `data/holdings.csv` and "
+                       "`data/dividends.csv`.")
+            trades = portfolio.load_trades()
+            trades["date"] = pd.to_datetime(trades["date"]).dt.date
+            ed = st.data_editor(trades, num_rows="dynamic", width="stretch", key="ed_trades",
+                                column_config={"date": st.column_config.DateColumn(required=True),
+                                               "symbol": st.column_config.TextColumn(required=True),
+                                               "quantity": st.column_config.NumberColumn(required=True),
+                                               "price": st.column_config.NumberColumn(required=True, format="%.2f"),
+                                               "fees": st.column_config.NumberColumn(format="%.0f")})
+            if st.button("Save trades"):
+                ed = ed.dropna(subset=["date", "symbol"])
+                ed["symbol"] = ed["symbol"].str.strip().str.upper()
+                ed.fillna({"fees": 0, "note": ""}).to_csv(config.HOLDINGS_CSV, index=False)
+                st.success(f"Saved {len(ed)} trade(s).")
                 st.rerun()
-            except Exception as e:
-                st.error(f"Not saved: {e}")
+            divs = portfolio.load_dividends()
+            divs["date"] = pd.to_datetime(divs["date"]).dt.date
+            ed2 = st.data_editor(divs, num_rows="dynamic", width="stretch", key="ed_divs",
+                                 column_config={"date": st.column_config.DateColumn(required=True),
+                                                "amount": st.column_config.NumberColumn("amount (Rs, after tax)",
+                                                                                        required=True),
+                                                "purification": st.column_config.NumberColumn("purification (Rs)")})
+            if st.button("Save dividends"):
+                ed2 = ed2.dropna(subset=["date", "symbol"])
+                ed2["symbol"] = ed2["symbol"].str.strip().str.upper()
+                ed2.fillna({"purification": 0, "note": ""}).to_csv(config.DIVIDENDS_CSV, index=False)
+                st.success(f"Saved {len(ed2)} dividend(s).")
+                st.rerun()
 
-    # ---- long-term list ----
-    st.markdown("#### Long-term stock list")
-    lt = load_longterm(TOK["prices"], TOK["fund"], settings["n_stocks"], settings["max_sector_weight"],
-                       tuple(settings["excluded"]))
-    basis = lt["basis"].iloc[0] if len(lt) else "price only"
-    rule = (f"at most {longterm.max_per_sector(settings['n_stocks'], settings['max_sector_weight'])} names per sector. "
-            "The backtest above used the price part only (PSX shows just the last 4 years of figures).")
-    if basis == "price + fundamentals":
-        st.caption("Among the 100 most traded KMI All Share stocks. **Must pass:** profitable in each of the last "
-                   "4 years and a positive P/E. **Score:** average of four percentiles among those that pass: "
-                   "12-month momentum (skipping the last month), low 1-year volatility, earnings yield (1 / P/E) "
-                   "and dividend yield; " + rule)
-    else:
-        st.caption(f"Scored on **{basis}**: 12-month momentum and low 1-year volatility among the 100 most "
-                   "traded KMI All Share stocks; " + rule
-                   + " Run `python main.py fundamentals` to add the company checks.")
-    show = lt.head(30).assign(name=lambda d: d["symbol"].map(names))
-    cols = ["symbol", "name", "sector", "selected", "score", "momentum_12_1", "volatility_1y"]
-    cols += [c for c in ["pe", "dividend_yield", "check"] if c in show]
-    st.dataframe(show[cols], hide_index=True, width="stretch",
-                 column_config={"momentum_12_1": st.column_config.NumberColumn("12-1m momentum", format="percent"),
-                                "volatility_1y": st.column_config.NumberColumn("1y volatility", format="percent"),
-                                "score": st.column_config.NumberColumn(format="%.2f"),
-                                "pe": st.column_config.NumberColumn("P/E", format="%.1f"),
-                                "dividend_yield": st.column_config.NumberColumn("dividend yield", format="percent"),
-                                "check": st.column_config.TextColumn("company check")})
-    if "check" in lt:
-        failed = lt[lt["check"] != "pass"]
-        if len(failed):
-            with st.expander(f"Stocks that failed the company check ({len(failed)})"):
-                st.dataframe(failed.assign(name=lambda d: d["symbol"].map(names))[
-                    ["symbol", "name", "sector", "check", "pe", "momentum_12_1"]], hide_index=True, width="stretch",
-                    column_config={"momentum_12_1": st.column_config.NumberColumn("12-1m momentum", format="percent"),
-                                   "pe": st.column_config.NumberColumn("P/E", format="%.1f")})
+    # ---------------- Stock list: the candidates for the stock part ----------------
+    with sub_list:
+        lt = load_longterm(TOK["prices"], TOK["fund"], settings["n_stocks"], settings["max_sector_weight"],
+                           tuple(settings["excluded"]))
+        basis = lt["basis"].iloc[0] if len(lt) else "price only"
+        st.markdown(f"**Long-term stock list**: the stock part of your target "
+                    f"({1 - settings['core_share']:.0%}) picks the top {settings['n_stocks']} marked *selected*"
+                    + (" (you've set your own list in Strategy, so this is for reference)."
+                       if settings["stocks"] != "auto" else "."))
+        rule = (f"at most {longterm.max_per_sector(settings['n_stocks'], settings['max_sector_weight'])} names per "
+                "sector. The routine backtest (Strategy) used the price part only: PSX shows just the last 4 years "
+                "of figures.")
+        if basis == "price + fundamentals":
+            st.caption("Among the 100 most traded KMI All Share stocks. **Must pass:** profitable in each of the last "
+                       "4 years and a positive P/E. **Score:** average of four percentiles among those that pass: "
+                       "12-month momentum (skipping the last month), low 1-year volatility, earnings yield (1 / P/E) "
+                       "and dividend yield; " + rule)
+        else:
+            st.caption(f"Scored on **{basis}**: 12-month momentum and low 1-year volatility among the 100 most "
+                       "traded KMI All Share stocks; " + rule
+                       + " Run `python main.py fundamentals` to add the company checks.")
+        show = lt.head(30).assign(name=lambda d: d["symbol"].map(names))
+        cols = ["symbol", "name", "sector", "selected", "score", "momentum_12_1", "volatility_1y"]
+        cols += [c for c in ["pe", "dividend_yield", "check"] if c in show]
+        st.dataframe(with_returns(show[cols], load_returns(TOK["prices"])), hide_index=True, width="stretch",
+                     column_config={"momentum_12_1": st.column_config.NumberColumn("12-1m momentum", format="percent"),
+                                    "volatility_1y": st.column_config.NumberColumn("1y volatility", format="percent"),
+                                    "score": st.column_config.NumberColumn(format="%.2f"),
+                                    "pe": st.column_config.NumberColumn("P/E", format="%.1f"),
+                                    "dividend_yield": st.column_config.NumberColumn("dividend yield", format="percent"),
+                                    "check": st.column_config.TextColumn("company check")} | RET_CONFIG)
+        st.caption(RET_NOTE)
+        if "check" in lt:
+            failed = lt[lt["check"] != "pass"]
+            if len(failed):
+                with st.expander(f"Stocks that failed the company check ({len(failed)})"):
+                    st.dataframe(failed.assign(name=lambda d: d["symbol"].map(names))[
+                        ["symbol", "name", "sector", "check", "pe", "momentum_12_1"]], hide_index=True,
+                        width="stretch",
+                        column_config={"momentum_12_1": st.column_config.NumberColumn("12-1m momentum",
+                                                                                      format="percent"),
+                                       "pe": st.column_config.NumberColumn("P/E", format="%.1f")})
 
-    rvs = load_reviews(TOK["reviews"])
-    with st.expander(f"Company reviews by Claude ({len(rvs)} in the last year)"):
+        rvs = load_reviews(TOK["reviews"])
+        st.markdown(f"**Company reviews by Claude** ({len(rvs)} in the last year)")
         if rvs.empty:
             st.caption("None yet. When a stock you hold, pin or have on the list posts new results on PSX, the weekly "
                        "run asks Claude for a short review (`python main.py alerts`). To review one now: "
                        "`python main.py review --symbol MEBL`.")
         else:
             for r in rvs.itertuples():
-                st.markdown(f"**{r.symbol} — {r.period} results** ({r.created_at:%d %b %Y})"
-                            + ("  ⚠️ *decision needed*" if r.decision_needed else ""))
-                st.markdown(r.summary)
-                items = [f"- {c}" for c in (r.changes if r.changes is not None else [])]
-                items += [f"- ⚠️ {c}" for c in (r.red_flags if r.red_flags is not None else [])]
-                if items:
-                    st.markdown("\n".join(items))
-                st.caption(r.note)
+                with st.expander(f"{r.symbol}: {r.period} results ({r.created_at:%d %b %Y})"
+                                 + ("  ⚠️ decision needed" if r.decision_needed else ""),
+                                 expanded=bool(r.decision_needed)):
+                    st.markdown(r.summary)
+                    items = [f"- {c}" for c in (r.changes if r.changes is not None else [])]
+                    items += [f"- ⚠️ {c}" for c in (r.red_flags if r.red_flags is not None else [])]
+                    if items:
+                        st.markdown("\n".join(items))
+                    st.caption(r.note)
 
-    # ---- backtest of the routine ----
-    dres = load_dca(TOK["dca"])
-    st.markdown("#### Backtest of your routine")
-    if not dres:
-        st.info("Not run yet: `python main.py dca`.")
+    # ---------------- Strategy: the target, and the evidence behind it ----------------
+    with sub_strat:
+        st.markdown("**Your target**")
+        stock_src = ("the long-term list" if settings["stocks"] == "auto"
+                     else "your own list: " + ", ".join(settings["stocks"]))
+        st.markdown(
+            f"- **{settings['core_share']:.0%} in Sharia ETFs**, split "
+            + ", ".join(f"{k} {v:.0%}" for k, v in settings["core_etfs"].items()) + "\n"
+            f"- **{1 - settings['core_share']:.0%} in {settings['n_stocks']} stocks** from {stock_src}; at most "
+            f"{settings['max_stock_weight']:.0%} in one stock and {settings['max_sector_weight']:.0%} in one sector"
+            + (f"; always include {', '.join(settings['pinned'])}" if settings["pinned"] else "")
+            + (f"; never buy {', '.join(settings['excluded'])}" if settings["excluded"] else "") + "\n"
+            f"- **Each buy day:** default budget Rs {settings['budget']:,.0f}, at most {settings['orders_per_buy']} "
+            f"orders, none under Rs {settings['min_order']:,.0f}. Never sells.")
+        with st.expander("Edit the target settings (data/target.yaml)"):
+            txt = st.text_area("Settings", config.TARGET_FILE.read_text(encoding="utf-8"), height=420,
+                               label_visibility="collapsed")
+            if st.button("Save settings"):
+                try:
+                    import yaml
+                    parsed = yaml.safe_load(txt)
+                    assert isinstance(parsed, dict) and 0 <= float(parsed.get("core_share", 0.8)) <= 1
+                    config.TARGET_FILE.write_text(txt, encoding="utf-8")
+                    st.session_state.pop("plan", None)
+                    st.success("Saved.")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Not saved: {e}")
+
+        dres = load_dca(TOK["dca"])
+        st.markdown("**Why this target: backtest of your routine**")
+        if not dres:
+            st.info("Not run yet: `python main.py dca`.")
+        else:
+            sm, dec = dres["summary"], dres["decision"]
+            st.caption(f"Rs {dec['settings']['budget']:,.0f} on 4 buy days a month, Jan 2018 to Dec 2026, never "
+                       "selling; fees per order; prices exclude cash dividends for every option; stock lists use "
+                       "today's KMI All Share members (flatters the stock options slightly).")
+            win = "the index alone (A)" if dec["default"] == "A" else DCA_LABELS[dec["default"]]
+            st.markdown(f"**Result:** by the rules fixed in advance, the default is **{win}**. "
+                        f"The 5-day tie-break {'helped' if dec['tie_break'] else 'did not help'}.")
+            dp = pick_period(st, "Period", "dca_period", "All")
+            cv = since(dres["curves"], dp)
+            if dp != "All":
+                st.caption(f"Showing the last {PERIOD_WORDS[dp]} of the backtest. The table below covers the whole "
+                           "period.")
+            f = go.Figure()
+            f.add_trace(go.Scatter(x=cv.index, y=cv["invested"], name="Money put in",
+                                   line=dict(color=C["muted"], width=2, dash="dot"), hovertemplate="Rs %{y:,.0f}"))
+            for o_, ck in DCA_COLOURS.items():
+                f.add_trace(go.Scatter(x=cv.index, y=cv[o_], name=DCA_LABELS[o_], line=dict(color=C[ck], width=2),
+                                       hovertemplate="Rs %{y:,.0f}"))
+            f.update_yaxes(tickprefix="Rs ", tickformat="~s")
+            st.plotly_chart(style(f, 400), width="stretch")
+            tbl = sm[["xirr", "value_per_rupee", "worst_drop", "orders", "fees_pct"]].rename(index=DCA_LABELS)
+            st.dataframe(tbl, width="stretch",
+                         column_config={"xirr": st.column_config.NumberColumn("XIRR", format="percent"),
+                                        "value_per_rupee": st.column_config.NumberColumn("value per rupee",
+                                                                                         format="%.2f"),
+                                        "worst_drop": st.column_config.NumberColumn("worst drop", format="percent"),
+                                        "fees_pct": st.column_config.NumberColumn("fees", format="percent")})
+            with st.expander("XIRR in each 3-year window"):
+                st.dataframe(dres["windows"].rename(columns=DCA_LABELS), width="stretch",
+                             column_config={v: st.column_config.NumberColumn(format="percent")
+                                            for v in DCA_LABELS.values()})
+
+
+# ================= MARKET: the Sharia indices and the ETFs that track them =================
+# ETFs listed on PSX, checked 9 Dec 2026 against each ETF's index holdings vs the KMI All Share list.
+PSX_ETFS = pd.DataFrame([
+    ("MIIETF", "Mahaana", "MII30, 30 stocks", "Yes: Islamic ETF, all 30 holdings Sharia-compliant"),
+    ("MZNPETF", "Al Meezan", "MZNPI, 12 stocks", "Yes: Islamic ETF, all 12 holdings Sharia-compliant"),
+    ("ACIETF", "Alfalah", "Alfalah Consumer Index, 20 stocks", "No: holds NATF (about 4%); not an Islamic fund"),
+    ("JSMFETF", "JS Investments", "JS Momentum Factor, 10 stocks", "No: holds PIAHCLA and WTL (about 6%)"),
+    ("NITGETF", "NIT", "NIT Pakistan Gateway, 11 stocks", "No: holds HBL, MCB, UBL (about 25%)"),
+    ("NBPGETF", "NBP Funds", "NBP Pakistan Growth, 15 stocks", "No: holds 5 conventional banks (about 27%)"),
+    ("UBLPETF", "UBL Funds", "UBL Pakistan Enterprise, 9 stocks", "No: holds HBL, NBP, UBL (about 27%)"),
+    ("JSGBETF", "JS Investments", "JS Global Banking, 8 stocks", "No: 7 conventional banks (about 86%)"),
+    ("HBLTETF", "HBL Funds", "HBL Total Treasury", "No: government treasury bills (interest)"),
+], columns=["ETF", "Manager", "Tracks", "Sharia-compliant?"])
+
+with tab_market:
+    MKT_SERIES = {"KMIALLSHR": "KMI All Share: all ~297 Sharia stocks", "KMI30": "KMI-30: 30 largest Sharia stocks",
+                  "KSE100": "KSE-100: conventional market, for comparison",
+                  "MIIETF": "MIIETF (Mahaana, tracks MII30)", "MZNPETF": "MZNPETF (Meezan, tracks MZNPI)"}
+    MKT_COLOURS = {"KMIALLSHR": "model", "KMI30": "kmi30", "KSE100": "equal", "MIIETF": "momentum",
+                   "MZNPETF": "text2"}
+    have = set(raw["symbol"].unique())
+    avail = [s for s in MKT_SERIES if s in have]
+    short = lambda s: config.INDEX_LABELS.get(s, s)
+    st.subheader("Sharia market")
+    if "KMIALLSHR" not in have:
+        st.info("KMI All Share history isn't downloaded yet: run `python main.py update`.")
+    c1, c2 = st.columns([3, 2])
+    pick = c1.multiselect("Show", avail, default=[s for s in ["KMIALLSHR", "KMI30"] if s in avail],
+                          format_func=lambda s: MKT_SERIES[s], key="mkt_series")
+    mper = pick_period(c2, "Period", "mkt_chart_period", "1Y")
+    if not pick:
+        st.caption("Pick at least one index or ETF.")
     else:
-        sm, dec = dres["summary"], dres["decision"]
-        st.caption(f"Rs {dec['settings']['budget']:,.0f} on 4 buy days a month, Jan 2018 to Dec 2026, never selling; "
-                   "fees per order; prices exclude cash dividends for every option; stock lists use today's "
-                   "KMI All Share members (flatters the stock options slightly).")
-        win = "the index alone (A)" if dec["default"] == "A" else DCA_LABELS[dec["default"]]
-        st.markdown(f"**Result:** by the rules fixed in advance, the default is **{win}**. "
-                    f"The 5-day tie-break {'helped' if dec['tie_break'] else 'did not help'}.")
-        cv = dres["curves"]
+        piv = since(raw[raw["symbol"].isin(pick)].pivot(index="date", columns="symbol", values="close")
+                    .sort_index()[pick], mper)
+        tiles = st.columns(len(pick))
+        for t_, s in zip(tiles, pick):
+            v = piv[s].dropna()
+            chg = v.iloc[-1] / v.iloc[0] - 1 if len(v) >= 2 else np.nan
+            t_.metric(short(s), f"{v.iloc[-1]:,.2f}" if s in config.SHARIA_ETFS else f"{v.iloc[-1]:,.0f}",
+                      f"{chg:+.1%} over {PERIOD_WORDS[mper]}" if pd.notna(chg) else None,
+                      help=f"From {v.index[0]:%d %b %Y} to {v.index[-1]:%d %b %Y}." if len(v) else None)
         f = go.Figure()
-        f.add_trace(go.Scatter(x=cv.index, y=cv["invested"], name="Money put in",
-                               line=dict(color=C["muted"], width=2, dash="dot"), hovertemplate="Rs %{y:,.0f}"))
-        for o, ck in DCA_COLOURS.items():
-            f.add_trace(go.Scatter(x=cv.index, y=cv[o], name=DCA_LABELS[o], line=dict(color=C[ck], width=2),
-                                   hovertemplate="Rs %{y:,.0f}"))
-        f.update_yaxes(tickprefix="Rs ", tickformat="~s")
-        st.plotly_chart(style(f, 400), width="stretch")
-        tbl = sm[["xirr", "value_per_rupee", "worst_drop", "orders", "fees_pct"]].rename(index=DCA_LABELS)
-        st.dataframe(tbl, width="stretch",
-                     column_config={"xirr": st.column_config.NumberColumn("XIRR", format="percent"),
-                                    "value_per_rupee": st.column_config.NumberColumn("value per rupee", format="%.2f"),
-                                    "worst_drop": st.column_config.NumberColumn("worst drop", format="percent"),
-                                    "fees_pct": st.column_config.NumberColumn("fees", format="percent")})
-        with st.expander("XIRR in each 3-year window"):
-            st.dataframe(dres["windows"].rename(columns=DCA_LABELS), width="stretch",
-                         column_config={v: st.column_config.NumberColumn(format="percent")
-                                        for v in DCA_LABELS.values()})
+        compare = len(pick) > 1
+        for s in pick:
+            v = piv[s].dropna()
+            y = (v / v.iloc[0] - 1) * 100 if compare else v
+            f.add_trace(go.Scatter(x=v.index, y=y, name=short(s), line=dict(color=C[MKT_COLOURS[s]], width=2),
+                                   hovertemplate="%{y:+.1f}%" if compare else "%{y:,.2f}"))
+        if compare:
+            f.update_yaxes(ticksuffix="%", zeroline=True, zerolinecolor=C["muted"], zerolinewidth=1)
+        f.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
+        st.plotly_chart(style(f, 440), width="stretch")
+        st.caption("With more than one line, each starts at 0% on its first day in the period so they can be "
+                   "compared (an ETF that listed later starts later); pick one to see its actual level. "
+                   "ETF prices fall when they pay a dividend, so they lag their index by the dividends paid.")
+        rt = load_returns(TOK["prices"]).reindex(pick)
+        st.dataframe((rt.rename(columns=RET_COLS) * 100).round(2).rename(index=short), width="stretch",
+                     column_config=RET_CONFIG)
+
+    with st.expander("ETFs on PSX, and why the tool only uses two"):
+        st.markdown(f"PSX lists **{len(PSX_ETFS)} ETFs**. Each tracks its manager's own index. Only the two Islamic "
+                    "ETFs hold nothing but Sharia-compliant stocks; the others hold conventional banks, a few "
+                    "non-compliant stocks or interest-bearing treasury bills.")
+        st.dataframe(PSX_ETFS, hide_index=True, width="stretch")
+        st.caption("Checked 9 Dec 2026 by comparing each ETF's index holdings on PSX with the KMI All Share list. "
+                   "Holdings change at each index rebalance. A fund is Islamic only if it has a Shariah board, so "
+                   "a mostly compliant conventional ETF (like ACIETF) still doesn't qualify.")
 
 
 # ================= TODAY =================
@@ -563,10 +785,15 @@ with tab_today:
                f"next trading day.")
 
     idx = raw[raw["symbol"].isin(config.MARKET_INDICES)].sort_values("date")
+    rets = load_returns(TOK["prices"])
+    mp = pick_period(st, "Index change over", "mkt_period", "1D", RETURN_PERIODS)
     cols = st.columns(5)
     for col, ix in zip(cols[:2], config.MARKET_INDICES):
         s = idx[idx["symbol"] == ix].set_index("date")["close"]
-        col.metric(f"{ix} close", f"{s.iloc[-1]:,.0f}", f"{s.iloc[-1] / s.iloc[-6] - 1:+.2%} over 5 days")
+        r_ = rets[mp].get(ix, np.nan)
+        col.metric(f"{ix} close", f"{s.iloc[-1]:,.0f}",
+                   f"{r_:+.2%} over {PERIOD_WORDS[mp]}" if pd.notna(r_) else f"under {PERIOD_WORDS[mp]} of data",
+                   help=" · ".join(f"{p} {rets[p].get(ix, np.nan):+.1%}" for p in RETURN_PERIODS))
     pr = today["policy_rate"].iloc[0]
     cols[2].metric("SBP policy rate", f"{pr:.2f}%",
                    f"{today['rate_change'].iloc[0]:+.2f} pp at last change", delta_color="off", delta_arrow="off")
@@ -592,11 +819,10 @@ with tab_today:
         "vs avg (pp)": ((today["prob_up"] - avg_p) * 100).round(1).to_numpy(),
         "Close": today["symbol"].map(raw[raw["date"] == latest].set_index("symbol")["close"]).to_numpy(),
         "Last 60 days": today["symbol"].map(spark).to_numpy(),
-        "5d %": (today["ret_5"] * 100).round(2).to_numpy(),
-        "20d %": (today["ret_20"] * 100).round(2).to_numpy(),
         "RSI 14": today["rsi_14"].round(1).to_numpy(),
         "vs SMA50 %": (today["dist_sma_50"] * 100).round(1).to_numpy(),
     })
+    table = with_returns(table, rets, key="Symbol", at=table.columns.get_loc("Last 60 days") + 1)
     sc = nws["scores"].set_index("symbol") if not nws["scores"].empty else pd.DataFrame()
     if not sc.empty and sc["news_n"].sum() > 0:
         table.insert(6, "News", [
@@ -617,12 +843,11 @@ with tab_today:
             "Weight %": st.column_config.NumberColumn(format="%.1f", help="Suggested weight in the portfolio"),
             "Last 60 days": st.column_config.LineChartColumn("Last 60 days"),
             "Close": st.column_config.NumberColumn(format="%.2f"),
-            "5d %": st.column_config.NumberColumn(format="%+.2f"),
-            "20d %": st.column_config.NumberColumn(format="%+.2f"),
             "vs avg (pp)": st.column_config.NumberColumn(format="%+.1f"),
-        })
+        } | RET_CONFIG)
     spread = hi - lo
-    st.caption(f"Today's spread between the most and least likely stock is {spread:.1f} percentage points. "
+    st.caption(RET_NOTE + " "
+               f"Today's spread between the most and least likely stock is {spread:.1f} percentage points. "
                + ("A narrow spread means the model sees little to separate the stocks; treat the ranking as weak."
                   if spread < 5 else "A wider spread means the model separates the stocks more confidently."))
     st.download_button("Download today's ranking (CSV)", table.drop(columns=["Last 60 days"]).to_csv(index=False),
@@ -701,9 +926,7 @@ with tab_stock:
     c1, c2 = st.columns([2, 3])
     sym = c1.selectbox("Stock", today["symbol"].tolist(),
                        format_func=lambda s: f"{s} — {names.get(s, '')}")
-    span = c2.segmented_control("Period", ["3M", "6M", "1Y", "3Y", "All"], default="1Y")
-    days = {"3M": 92, "6M": 183, "1Y": 365, "3Y": 1095, "All": 10_000}[span or "1Y"]
-    start = latest - pd.Timedelta(days=days)
+    span = pick_period(c2, "Period", "stock_period", "1Y")
 
     g = raw[raw["symbol"] == sym].sort_values("date").set_index("date")
     adj = features.adjust_for_corporate_actions(g.reset_index())
@@ -711,15 +934,25 @@ with tab_stock:
     sma200 = adj.set_index("date")["close"].rolling(200).mean()
     # SMAs are on adjusted prices; rescale to the raw price scale of each day
     scale = g["close"] / adj.set_index("date")["close"]
-    gv = g[g.index >= start]
+    gv = since(g, span)
+    start = gv.index.min()
+    adj_c = adj.set_index("date")["close"]
+    span_ret = adj_c.iloc[-1] / adj_c.asof(start) - 1   # adjusted, so a bonus issue isn't shown as a crash
 
     row = today[today["symbol"] == sym].iloc[0]
+    sr = load_returns(TOK["prices"]).reindex([sym]).iloc[0]
     m = st.columns(4)
     m[0].metric("Rank today", f"{int(row['rank'])} of {len(today)}")
     m[1].metric("Chance to beat market", f"{row['prob_up']:.1%}", f"{(row['prob_up'] - avg_p) * 100:+.1f} pp vs today's avg",
                 delta_color="off", delta_arrow="off")
-    m[2].metric("Close", f"{gv['close'].iloc[-1]:,.2f}", f"{row['ret_5']:+.2%} over 5 days")
+    m[2].metric("Close", f"{gv['close'].iloc[-1]:,.2f}",
+                f"{sr['1D']:+.2%} on the day" if pd.notna(sr["1D"]) else None)
     m[3].metric("RSI 14", f"{row['rsi_14']:.0f}", "oversold < 30, overbought > 70", delta_color="off", delta_arrow="off")
+    rm = st.columns(len(RETURN_PERIODS))
+    for c_, p in zip(rm, RETURN_PERIODS):
+        c_.metric(f"{PERIOD_WORDS[p].capitalize()} change", f"{sr[p]:+.1%}" if pd.notna(sr[p]) else "—",
+                  help=None if pd.notna(sr[p]) else f"Less than {PERIOD_WORDS[p]} of price history.")
+    st.caption(RET_NOTE)
 
     oos = ev["oos"] if ev else pd.DataFrame(columns=["date", "symbol", "p_model"])
     ps = oos[(oos["symbol"] == sym) & (oos["date"] >= start)].set_index("date")["p_model"]
@@ -728,7 +961,7 @@ with tab_stock:
         ps = pd.concat([ps[~ps.index.isin(live.index)], live]).sort_index()
 
     fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.07, row_heights=[0.56, 0.17, 0.27],
-                        subplot_titles=(f"{sym} price (PKR)", "Volume (shares)",
+                        subplot_titles=(f"{sym} price (PKR), {PERIOD_WORDS[span]}: {span_ret:+.1%}", "Volume (shares)",
                                         f"Chance to beat the market %, out-of-sample (grey line = "
                                         f"{model.base_rate():.0%}, a typical stock: no edge)"))
     fig.add_trace(go.Candlestick(x=gv.index, open=gv["open"], high=gv["high"], low=gv["low"], close=gv["close"],
@@ -862,7 +1095,13 @@ with tab_model:
                     help="Average daily correlation between the model's order and the actual order of "
                          "5-day returns. Around 0.05 to 0.10 is a useful edge for daily stock data.")
 
-        st.markdown("**Growth of 1 rupee** (log scale)")
+        mc1, mc2 = st.columns([2, 3])
+        # the backtest steps every 5 trading days, so 1 week would be a single step
+        ep = pick_period(mc2, "Period", "model_period", "All", CHART_PERIODS[1:])
+        eq = since(eq, ep)
+        eq = eq / eq.iloc[0] if ep != "All" else eq   # restart at 1 rupee at the start of the period
+        mc1.markdown("**Growth of 1 rupee** (log scale)" + ("" if ep == "All" else
+                     f"  \nover the last {PERIOD_WORDS[ep]}, from {eq.index[0]:%d %b %Y}"))
         f = go.Figure()
         ends = []
         for col, (lab, ck) in SERIES.items():
@@ -881,6 +1120,8 @@ with tab_model:
             f.add_annotation(x=eq.index[-1], y=ypos, text=f"{val:.1f}×", showarrow=False, xanchor="left",
                              xshift=6, font=dict(color=C["text2"]))
         ticks = [t for t in [0.25, 0.5, 1, 2, 4, 8, 16, 32] if 10 ** lo_ / 1.5 <= t <= 10 ** hi_ * 1.5]
+        if hi_ - lo_ < np.log10(2):   # short periods: doubling ticks would leave one gridline
+            ticks = sorted({round(t, 2) for t in np.linspace(10 ** lo_, 10 ** hi_, 5)})
         f.update_yaxes(type="log", tickvals=ticks, ticktext=[f"{t:g}×" for t in ticks])
         f.update_layout(margin=dict(r=50))
         st.plotly_chart(style(f, 420), width="stretch")
