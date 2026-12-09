@@ -27,8 +27,19 @@ py -3.14 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\python main.py predict
 ```
-On Windows, use `.venv\Scripts\python` wherever this README says `python`. The `.sh` job scripts and
-`schedule.sh` (cron) are for Linux. Windows would use Task Scheduler instead.
+### Running commands
+Activate the virtual environment once per terminal. After that, `python main.py …` (and `streamlit`) work
+the same on both systems, as written below.
+
+| | Linux (bash) | Windows (PowerShell) |
+| --- | --- | --- |
+| Activate the venv | `source .venv/bin/activate` | `.venv\Scripts\Activate.ps1` |
+| Or skip activating | `.venv/bin/python main.py weekly` | `.venv\Scripts\python main.py weekly` |
+| Leave the venv | `deactivate` | `deactivate` |
+
+If PowerShell refuses `Activate.ps1` ("running scripts is disabled on this system"), allow local scripts
+once for your user with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or skip activating as shown above.
+In PyCharm, set the interpreter to `.venv` and its terminal activates it for you.
 
 ## Commands
 | Command | What it does |
@@ -61,9 +72,17 @@ Both CSVs can also be edited on the dashboard's Portfolio tab.
 - `eval/phase8_*.csv` — the Phase 8 comparison (`python -m psxpredictor.experiment`) and its robustness check
 
 ## Dashboard
+Linux:
 ```bash
 .venv/bin/streamlit run dashboard.py
 ```
+Windows (PowerShell):
+```powershell
+.venv\Scripts\streamlit run dashboard.py
+```
+Stop it with Ctrl+C in that terminal. If Windows Firewall asks about Python, choose **Private networks**
+(lets other devices on your home Wi-Fi open it) or cancel (this PC only).
+
 Opens http://localhost:8501 with seven tabs:
 - **Portfolio** — alerts at the top; make a buy plan for today's budget (alerts, orders, target vs holdings), your holdings' value, XIRR and benchmark, allocation vs target, a table to record trades and dividends, the target settings, today's long-term stock list (with P/E, dividend yield and the company check), Claude's company reviews, and the backtest of your routine
 - **Short-term picks** — market tiles (KMI-30, KSE-100, policy rate, USD/PKR) and the ranked list with chance-to-beat-the-market bars, suggested weights and the market-filter status
@@ -95,7 +114,8 @@ market, and on flat days Claude is skipped. Tune it in `config.py` (`CLAUDE_FOCU
 The sessions are locked down: no tools (`--tools ""`), no MCP servers, no saved history. They only see the
 data they're given, which matters because headlines are untrusted text from the internet.
 
-Requirements: Claude Code installed (`~/.local/bin/claude`) and signed in. When Claude Code warns that its
+Requirements: Claude Code installed and signed in. On Linux it's expected at `~/.local/bin/claude`. On
+Windows it's found on PATH (for example the WinGet install; check with `where.exe claude`). When Claude Code warns that its
 login is expiring, run `/login`; the dashboard's News tab also warns 3 days ahead.
 Usage counts against your plan's limits (a typical weekly run is 2 sessions, roughly 15-30k tokens, plus reviews in results season). To use
 less, set `CLAUDE_CODE_MODEL = "sonnet"` in `psxpredictor/config.py`. If a limit is reached, the job logs it,
@@ -106,6 +126,7 @@ You can also use the skill by hand in an interactive Claude Code session: `/psx-
 *API alternative:* set `CLAUDE_BACKEND = "api"` in `config.py` and put a key in `.env` (separate billing).
 
 ## Schedule (local)
+Linux (cron):
 ```bash
 ./schedule.sh install   # adds three jobs to your crontab
 ./schedule.sh status
@@ -115,6 +136,14 @@ You can also use the skill by hand in an interactive Claude Code session: `/psx-
 - 1st, 8th, 15th and 22nd at 9:00 AM: `run_buyplan.sh` writes a buy plan with the default budget, ready before the market opens.
 - Every 2 hours: `run_news.sh` collects headlines (Business Recorder's feed only keeps about 4 hours). No Claude.
 - Logs: `outputs/logs/`. The PC must be on (and Claude Code signed in) at run time.
+
+Windows: cron and the `.sh` scripts don't run here. Windows Task Scheduler versions of the same three jobs
+aren't written yet. Until then, run the jobs by hand from the project folder:
+```powershell
+.venv\Scripts\python main.py weekly                  # the Friday job
+.venv\Scripts\python main.py buyplan --budget 50000   # a buy day
+.venv\Scripts\python main.py news                     # collect headlines
+```
 
 ## Maintenance
 - **Policy rate**: `data/macro/policy_rate.csv` is maintained by hand (SBP's site blocks scripts).
