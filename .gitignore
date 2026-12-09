@@ -1,0 +1,24 @@
+# Python / tooling
+.venv/
+__pycache__/
+*.pyc
+.idea/
+
+# Secrets and machine-specific settings
+.env
+.mcp.json
+.claude/settings.local.json
+
+# Market data and model files (rebuilt by: python main.py update, evaluate, predict)
+data/psx.duckdb*
+data/model.joblib
+data/calibration.json
+data/claude_code_status.json
+
+# Your personal investing data (holdings, dividends, buy-plan settings) stays on this machine
+data/holdings.csv
+data/dividends.csv
+data/target.yaml
+
+# Generated reports, plans and logs
+outputs/
