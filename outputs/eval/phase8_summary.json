@@ -1,0 +1,36 @@
+{
+  "baseline": {
+    "universe": "kmi30-30",
+    "model": "xgb",
+    "annual_return": 0.3791816898599001,
+    "sharpe": 1.06935351931686,
+    "max_drawdown": -0.5355047244831193,
+    "sharpe_ex_best_year": 0.6210107241103735,
+    "rank_ic": 0.035749801323311736,
+    "ic_years_positive": 7.0
+  },
+  "stage1_winner": {
+    "universe": "liquid-100",
+    "model": "rank"
+  },
+  "best_rules": {
+    "top_k": 10,
+    "weighting": "equal",
+    "regime_cash": 0.5
+  },
+  "best": {
+    "annual_return": 0.4557263296376306,
+    "sharpe": 1.6852885919290743,
+    "max_drawdown": -0.27707461598182137,
+    "sharpe_ex_best_year": 1.2610452890685113,
+    "rank_ic": 0.10351579524989653,
+    "ic_years_positive": 7,
+    "ic_years": 7,
+    "sharpe_above_baseline": true,
+    "drawdown_not_worse": true,
+    "ic_positive_enough_years": true,
+    "beats_baseline_ex_best_year": true,
+    "passes": true
+  },
+  "adopt": true
+}

@@ -1,0 +1,35 @@
+PSX Predictor - 2026-12-07 (KMI30, Sharia-compliant)
+Question: will each stock be more than 0.4% higher in 5 trading days?
+
+Top picks:
+   1. NRL       33.1%  close    444.46  5d  -5.40%  20d  -6.32%  RSI  35.8  National Refinery Limited
+   2. ATRL      32.6%  close    896.86  5d  -1.86%  20d  -8.68%  RSI  26.2  Attock Refinery Limited
+   3. PRL       32.5%  close     79.28  5d  -0.25%  20d  -7.33%  RSI  41.8  Pakistan Refinery Limited
+   4. SSGC      32.3%  close     23.35  5d  -6.41%  20d  +3.32%  RSI  43.6  Sui Southern Gas Company Limited  news: negative (1)
+   5. TREET     32.2%  close     26.83  5d  -6.02%  20d  +9.24%  RSI  52.7  Treet Corporation Limited
+
+Least likely:
+  28. AIRLINK   31.0%  Air Link Communication Limited
+  29. HUBC      31.0%  The Hub Power Company Limited
+  30. SYS       30.9%  Systems Limited
+
+Candidates for Claude (top picks clearly above today's average): NRL, ATRL, PRL, SSGC
+
+======================================================================
+Claude's outlook
+======================================================================
+Market mood:
+Pakistani equities opened the week sharply lower. The KSE-100 fell 1,900 points ("PSX opens week in red, declines by 1,900 points") and is down 2.77% over five days. The KMI-30 held up better, falling 0.88% over five days, and is still up 1.61% over 20 days. Security news after the Reko Diq attack weighs on sentiment. The government raising $471m through an inaugural rupee-linked international bond gives some offset. The SBP policy rate is 12%. The model's average probability of a rise is 31.7%, and the candidates' edges over that average are small (0.57 to 1.47 pp).
+
+Candidates vs the news:
+NRL: contradicted. "Oil extends decline as surplus concern outweighs Hormuz shipping risk" is tagged negative for refineries. The Rs2 petrol price rise is tagged neutral.
+ATRL: contradicted by the same oil-decline headlines. Its RSI of 26.2 after an 8.68% 20-day fall shows it is heavily sold.
+PRL: contradicted by the oil-decline headlines. There is no company-specific news.
+SSGC: contradicted. "Doha says Iran targeted one of its LNG tankers in 'hostile act'" is tagged negative for SSGC. It is down 6.41% over five days.
+
+Watch-outs:
+- The upcoming Fed decision, mentioned in several currency headlines, could affect foreign flows and the rupee.
+- Gulf shipping risk (the Iran–Qatar LNG tanker incident and Hormuz concerns) against oil-surplus pressure on crude prices. Both matter for refiners and gas utilities.
+- Further security fallout from the Reko Diq attack and Pakistan's strike on an Afghan complex.
+
+Not investment advice. Model accuracy is modest; check news and results before acting.

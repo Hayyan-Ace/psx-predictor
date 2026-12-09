@@ -1,0 +1,24 @@
+PSX Predictor - alerts for 2026-12-08
+  ! = needs a decision or an action, - = for information
+
+  - OGDC Q1 2027 results: Strong quarter and a low P/E of 4.8, but FY2026 profit seems boosted by an unusual Q4. Check whether Q1's jump comes from lasting price or production gains. Red flags: FY2026 Q4 looks unusual: the annual figures imply Q4 EPS of about 29.6 and net margin near 85%. That suggests one-off gains may have boosted FY2026 profit; Gross margin keeps falling, from 65% to 55% over 4 years; There are no headlines to explain the 23% jump in sales from the previous quarter, so it may not last.
+  - MEBL Q3 2026 results reviewed: The latest quarter is solid and 2026 looks set to recover from 2025's drop. P/E is about 10 and the yield 5.5%. There are no headlines, so the drivers are unknown.
+
+Company reviews (Claude, from the PSX data portal figures)
+
+OGDC - Q1 2027 results (reviewed 08 Dec)
+  Q1 FY2027 (Jul–Sep 2026) profit after tax was about Rs58.5bn (EPS 13.60), up about 53% on Q1 FY2026, on sales up about 38%. It is the strongest quarter shown.
+  + Vs Q1 FY2026: EPS 13.60 vs 8.91 (+53%), sales Rs132bn vs Rs96bn (+38%)
+  + FY2026 EPS jumped 43% to 56.35 after two years of decline (52.2 to 48.6 to 39.5)
+  + Gross margin fell every year, from 65% in FY2023 to 55% in FY2026
+  ! FY2026 Q4 looks unusual: the annual figures imply Q4 EPS of about 29.6 and net margin near 85%. That suggests one-off gains may have boosted FY2026 profit
+  ! Gross margin keeps falling, from 65% to 55% over 4 years
+  ! There are no headlines to explain the 23% jump in sales from the previous quarter, so it may not last
+  Note: Strong quarter and a low P/E of 4.8, but FY2026 profit seems boosted by an unusual Q4. Check whether Q1's jump comes from lasting price or production gains.
+
+MEBL - Q3 2026 results (reviewed 08 Dec)
+  Q3 2026 profit after tax was about Rs25.7bn (EPS 14.20), up about 22% on Q3 2025. It was the third quarter in a row of rising profit, after FY2025 profit fell.
+  + Vs Q3 2025: EPS 14.20 vs 11.70 (+21%), profit after tax +22%, mark-up earned +27%, total income +12%
+  + Quarterly EPS rose steadily through 2026: 13.00, then 14.15, then 14.20
+  + Annual trend: EPS rose from 25 in 2022 to 57 in 2024, then fell 12.5% to 49.5 in 2025 as mark-up and total income dropped
+  Note: The latest quarter is solid and 2026 looks set to recover from 2025's drop. P/E is about 10 and the yield 5.5%. There are no headlines, so the drivers are unknown.

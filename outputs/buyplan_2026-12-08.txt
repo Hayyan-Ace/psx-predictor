@@ -1,0 +1,21 @@
+PSX Predictor - buy plan for 2026-12-08  (prices: close of 2026-12-08)
+Budget Rs 50,000; holdings now Rs 0; target 80% Sharia ETFs, 20% stocks
+
+Orders:
+  BUY   2,983 MIIETF   at about     16.69 = Rs    49,786  (fees ~Rs 199)  target 80.0%, now 0.0%  Mahaana Islamic Index ETF
+  Left over: Rs 15 (carry it to the next buy day)
+
+Target vs holdings (after these orders):
+  MIIETF   target  80.0%  now   0.0%  after 100.0%
+  DCR      target   2.0%  now   0.0%  after   0.0%
+  APL      target   2.0%  now   0.0%  after   0.0%
+  MEBL     target   2.0%  now   0.0%  after   0.0%
+  OGDC     target   2.0%  now   0.0%  after   0.0%
+  MTL      target   2.0%  now   0.0%  after   0.0%
+  ENGROH   target   2.0%  now   0.0%  after   0.0%
+  COLG     target   2.0%  now   0.0%  after   0.0%
+  ATRL     target   2.0%  now   0.0%  after   0.0%
+  FFC      target   2.0%  now   0.0%  after   0.0%
+  EFERT    target   2.0%  now   0.0%  after   0.0%
+
+Prices are the last close: check the live price and use limit orders. Research, not advice.

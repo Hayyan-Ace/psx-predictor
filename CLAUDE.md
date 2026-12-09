@@ -49,9 +49,19 @@ Don't reverse these without asking the owner.
 - **Pre-registered adoption rules.**
     - Before any model or strategy comparison, write the rules for adopting a change, then run the test and apply the rules honestly.
     - Report results plainly, including when the simple option wins. It did in Phase 9: buying the index beat stock-picking.
-- **Never commit the owner's personal data.**
-    - That means `data/holdings.csv`, `data/dividends.csv`, `data/target.yaml`, `.env`, `outputs/` and the DB.
-    - `.gitignore` already covers these; keep it that way.
+- **The repo must stay private.**
+    - On 9 Dec 2026 the owner chose to share the development state between their own computers through git.
+    - That covers the DuckDB database, model files, `outputs/` (reports, evaluation results), the holdings,
+      dividends and `target.yaml` files, and `.env` if one is created.
+    - Never make the repo public, or push it elsewhere, without asking.
+    - Anything pushed stays in the git history, so before committing a real API key in `.env`, remind the owner of that.
+- **Commit the database only when it's safe.**
+    - Commit `data/psx.duckdb` only when no job is writing, and run `CHECKPOINT` first. WAL files are ignored.
+    - Each changed copy adds about 8 MB compressed to the history, so commit it when it matters (for example after
+      the weekly run or before switching computers), not on every code commit.
+    - GitHub refuses files over 100 MB. If the database nears that, move it to Git LFS or stop committing it.
+- **Machine-specific files stay out of git:** `.venv`, `.idea`, `.mcp.json`, `.claude/settings.local.json`,
+  `data/claude_code_status.json` and `outputs/logs/`.
 - **The tool gives research, not investment advice.** Keep that wording in reports. Don't tell the owner to buy or sell.
 
 ## Current state (as of 9 Dec 2026): Phases 1–9 done
@@ -115,16 +125,20 @@ Requirements docs (claude.ai), with the results recorded in each:
 
 The repo is `git@github.com:Hayyan-Ace/psx-predictor.git` (private).
 
+The repo carries the database, model and evaluation outputs, so a fresh clone works straight away:
+
 ```bash
+git clone git@github.com:Hayyan-Ace/psx-predictor.git && cd psx-predictor
 python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt   # if TA-Lib won't install, install its C library first
-.venv/bin/python main.py update      # ~10 min: prices for ~300 stocks since Dec 2016 into data/psx.duckdb
-.venv/bin/python main.py evaluate    # walk-forward test; writes outputs/eval/ and data/calibration.json
-.venv/bin/python main.py predict     # trains the final model (data/model.joblib) and scores the latest day
-.venv/bin/python main.py fundamentals && .venv/bin/python main.py dca   # long-term list data + routine backtest
-.venv/bin/streamlit run dashboard.py # http://localhost:8501
+.venv/bin/streamlit run dashboard.py   # http://localhost:8501, with the committed data
+.venv/bin/python main.py weekly        # bring the data up to date (~11 min)
 ```
 
-- **Personal files:** copy `data/holdings.csv`, `data/dividends.csv` and `data/target.yaml` across by hand. They're not in git. `target.yaml` is recreated with defaults if it's missing.
+- **Pulling before work:** always `git pull` before working on another computer, so the database and holdings
+  don't diverge. Binary files like the database can't be merged, so if both computers changed it, keep one copy
+  and re-run `main.py update`.
+- **Rebuilding from scratch** (if the database is missing or broken): `main.py update` (~10 min), then `evaluate`,
+  `predict`, `fundamentals` and `dca`.
 - **Claude Code:** it must be installed at `~/.local/bin/claude` (`CLAUDE_CODE_BIN`) and signed in, so the Claude steps can run.
 - **Times:** the machine clock is assumed to be Pakistan time (PKT). `ingest.last_complete_day` uses PSX closing times: 15:50, and 16:50 on Fridays.
 

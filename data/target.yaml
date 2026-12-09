@@ -1,0 +1,31 @@
+# PSX Predictor buy-plan settings. Edit and save; delete this file to get the defaults back.
+#
+# core_share   share of your holdings kept in Sharia ETFs. The Phase 9 backtest (2018-2026, 4 buys a month)
+#              found buying the KMI-30 index alone beat every stock-picking mix tested (22.1% a year vs
+#              19.7% for 40% ETF / 60% stocks), so the default is ETF-heavy. Lower it if you want more stocks.
+# core_etfs    how the ETF part is split. MIIETF: 30 stocks, more traded. MZNPETF: 12 stocks.
+# stocks       "auto" = the long-term list (momentum + low volatility), or a list such as [MEBL, OGDC]
+# pinned       stocks always kept in the stock part; excluded: stocks never bought
+# fees         commission_rate, commission_min (rupees per order), other_rate (taxes and charges)
+# use_short_term_tiebreak  let the 5-day model choose between near-equal gaps (off: it didn't help in the test)
+
+budget: 50000
+core_share: 0.8
+core_etfs:
+  MIIETF: 1.0
+  MZNPETF: 0.0
+stocks: auto
+n_stocks: 10
+pinned: []
+excluded: []
+max_stock_weight: 0.1
+max_sector_weight: 0.25
+orders_per_buy: 2
+min_order: 20000
+fees:
+  commission_rate: 0.0015
+  commission_min: 50
+  other_rate: 0.0025
+use_short_term_tiebreak: false
+etf_max_premium: 0.01
+liquidity_warn_share: 0.1

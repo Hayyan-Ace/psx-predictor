@@ -1,0 +1,42 @@
+PSX Predictor - 2026-12-08
+Universe: the 100 most traded KMI All Share stocks (Sharia-compliant)
+Question: which stocks will beat the average of these stocks over the next 5 trading days?
+
+Suggested portfolio: 10 picks, equal weight, fully invested
+   1. APL      weight 10.0%  beat mkt 50.7%  close    564.76  5d  -0.57%  20d  -0.27%  RSI  51.2  Attock Petroleum Limited
+   2. COLG     weight 10.0%  beat mkt 50.6%  close   1226.90  5d  +0.40%  20d  +2.79%  RSI  73.3  Colgate-Palmolive (Pakistan) Limited
+   3. ENGROH   weight 10.0%  beat mkt 50.4%  close    300.83  5d  -0.31%  20d  +7.87%  RSI  62.1  Engro Holdings Limited
+   4. SSOM     weight 10.0%  beat mkt 50.3%  close    594.72  5d +41.84%  20d +35.37%  RSI  90.2  S.S.Oil Mills Limited  news: positive (1)
+   5. MARI     weight 10.0%  beat mkt 50.2%  close    698.00  5d  -3.77%  20d  +4.82%  RSI  49.2  Mari Energies Limited  news: negative (1)
+   6. DCR      weight 10.0%  beat mkt 50.0%  close     38.70  5d  +0.00%  20d  -1.23%  RSI  41.9  Dolmen City REIT
+   7. FFC      weight 10.0%  beat mkt 49.9%  close    577.51  5d  -0.09%  20d  +0.46%  RSI  60.6  Fauji Fertilizer Company Limited
+   8. MTL      weight 10.0%  beat mkt 49.7%  close    300.05  5d  +0.65%  20d  +1.06%  RSI  58.8  Millat Tractors Limited
+   9. ILP      weight 10.0%  beat mkt 49.6%  close    102.19  5d  -1.25%  20d  -3.31%  RSI  54.0  Interloop Limited
+  10. EFERT    weight 10.0%  beat mkt 49.5%  close    217.85  5d  -0.47%  20d  +4.27%  RSI  58.4  Engro Fertilizers Limited
+
+Least likely to beat the market:
+   98. CWHC      37.6%  Crestwell Healthcare Limited
+   99. JATM      37.5%  J.A. Textile Mills Limited
+  100. BPL       37.3%  Burshane LPG (Pakistan) Limited
+
+Candidates for Claude (top picks clearly above today's average): APL, COLG, ENGROH, SSOM, MARI
+
+======================================================================
+Claude's outlook
+======================================================================
+Market mood:
+Pakistani equities are under pressure. The KSE-100 is down 3.34% and the KMI-30 down 1.5% over 5 days (KMI-30 -1.64% over 20 days), and "PSX opens week in red, declines by 1,900 points" was the main market headline. Security worries after the Reko Diq attack and Gulf tensions (Hormuz disruptions, Saudi-Houthi clashes) are weighing on the market. Against that, the government raised $471m through an inaugural rupee-linked bond and the rupee gained. The policy rate is 12% and the model's market filter is off (0% suggested cash).
+
+Candidates vs the news:
+APL: Not much news. "Govt raises petrol price by Rs2 per litre" is neutral, and "Oil prices steady" says little.
+COLG: No company news. Palm oil at a 9-month low may ease sector input costs. RSI 73.4 is stretched.
+ENGROH: No news about it.
+SSOM: "Palm hits over 9-month low" is tagged positive for input costs, but a 41.8% 5-day jump and RSI 90.2 mean the stock is extremely stretched.
+MARI: Contradicted. "Oil extends decline as surplus concern outweighs Hormuz shipping risk" names MARI and is tagged negative.
+
+Watch-outs:
+- A Fed decision is due this week (mentioned in the yuan and rand headlines) and could shift global risk appetite.
+- Gulf escalation, including Iran targeting a Qatari LNG tanker, could swing oil prices and LNG supply.
+- Security fallout from the Reko Diq attack and Pakistan's strike in Afghanistan could weigh on sentiment.
+
+Not investment advice. The edge is modest; buy the day after the report, mind trading costs, and check news and results before acting.

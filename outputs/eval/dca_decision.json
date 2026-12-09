@@ -1,0 +1,35 @@
+{
+  "settings": {
+    "budget": 50000,
+    "orders": 2,
+    "core_share": 0.4,
+    "n_stocks": 12,
+    "max_sector_weight": 0.25,
+    "fees": {
+      "commission_rate": 0.0015,
+      "commission_min": 50.0,
+      "other_rate": 0.0025
+    }
+  },
+  "default": "A",
+  "tie_break": false,
+  "checks": {
+    "C": {
+      "xirr_beats_A_by_2pts": false,
+      "beats_A_in_most_windows": false,
+      "worst_drop_within_5pts": true,
+      "pass": false
+    },
+    "D": {
+      "xirr_beats_A_by_2pts": false,
+      "beats_A_in_most_windows": false,
+      "worst_drop_within_5pts": true,
+      "pass": false
+    },
+    "E": {
+      "xirr_beats_D_by_half_pt": false,
+      "worst_drop_no_worse": true,
+      "pass": false
+    }
+  }
+}

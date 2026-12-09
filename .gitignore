@@ -1,24 +1,22 @@
+# This repo is PRIVATE and is shared between the owner's own computers, so it also carries the
+# development state: the database, trained model, evaluation outputs, holdings and .env.
+# Keep it private. Anything pushed stays in the git history even if deleted later.
+
 # Python / tooling
 .venv/
 __pycache__/
 *.pyc
-.idea/
 
-# Secrets and machine-specific settings
-.env
+# Machine-specific (differs per computer)
+.idea/
+# local PyCharm MCP port; this machine's Claude settings and Claude Code login status
 .mcp.json
 .claude/settings.local.json
-
-# Market data and model files (rebuilt by: python main.py update, evaluate, predict)
-data/psx.duckdb*
-data/model.joblib
-data/calibration.json
 data/claude_code_status.json
 
-# Your personal investing data (holdings, dividends, buy-plan settings) stays on this machine
-data/holdings.csv
-data/dividends.csv
-data/target.yaml
+# DuckDB write-ahead log: commit only a checkpointed database (no job running)
+data/*.wal
+data/*.duckdb.tmp/
 
-# Generated reports, plans and logs
-outputs/
+# Run logs
+outputs/logs/

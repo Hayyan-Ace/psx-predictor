@@ -1,0 +1,16 @@
+{
+  "created": "2026-12-08T17:38:02",
+  "universe": "the 100 most traded KMI All Share stocks (Sharia-compliant)",
+  "model": "rank",
+  "horizon": 5,
+  "cost": 0.004,
+  "top_k": 10,
+  "regime_cash": 0.5,
+  "lag": 1,
+  "overall_ic": {
+    "xgb": 0.0394,
+    "xgb_rel": 0.1004,
+    "rank": 0.1035,
+    "momentum": -0.0302
+  }
+}
