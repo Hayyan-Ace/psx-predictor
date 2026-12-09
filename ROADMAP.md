@@ -1,8 +1,10 @@
 # PSX Predictor — Roadmap
 
-Goal: each weekday evening, predict which Sharia-compliant PSX stocks are likely to rise,
-and write the result to local files (CSV / Excel that opens in Google Sheets, plus a text report).
-No auto-trading: the bot advises, you place orders in your broker's app.
+Goal: a personal research tool for long-term (3-5 year) investing in Sharia-compliant PSX stocks and ETFs,
+buying 3-4 times a month with a fixed budget: a buy plan for each buy day, holdings tracking, a long-term
+stock list, alerts and Claude reviews of company results (Phase 9). A weekly short-term ranking (Phases 1-8)
+stays as a secondary tool. Output goes to local files and a local dashboard. No auto-trading: the bot
+advises, you place orders in your broker's app.
 
 ## Phase 1 — Data foundation ✅ done
 - Universe: KMI-30 constituents (Sharia-compliant). Widened to KMI All Share in Phase 8.
