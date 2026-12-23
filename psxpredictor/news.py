@@ -125,6 +125,21 @@ MARKET_KEYWORDS = [
     "tariff", "credit", "reko diq", "petroleum levy", "gas price", "electricity price",
 ]
 SECTOR_KEYWORDS = {
+    "Apparel": ["apparel", "garment", "textile", "cotton", "exports"],
+    "Automobile Parts & Accessories": ["auto parts", "car", "cars", "vehicle", "automobile", "motorcycle", "tractor",
+                                       "tyre", "battery", "pama"],
+    "Chemical": ["chemical", "pvc", "caustic soda", "soda ash", "polyester", "petrochemical"],
+    "Engineering": ["steel", "rebar", "scrap", "engineering", "construction", "iron"],
+    "Glass & Ceramics": ["glass", "ceramic", "tile", "construction"],
+    "Leather & Tanneries": ["leather", "footwear", "shoe", "tannery"],
+    "Miscellaneous": [],
+    "Modarabas": ["modaraba", "islamic finance", "kibor"],
+    "Paper, Board & Packaging": ["paper", "packaging", "pulp", "paperboard"],
+    "Property": ["real estate", "property", "housing", "construction"],
+    "Real Estate Investment Trust": ["reit", "real estate", "property", "rental"],
+    "Textile Spinning": ["textile", "cotton", "yarn", "spinning", "exports"],
+    "Transport": ["shipping", "freight", "port", "airline", "aviation", "logistics", "transport"],
+    "Vanaspati & Allied Industries": ["edible oil", "ghee", "palm oil", "vanaspati"],
     "Automobile Assembler": ["car", "cars", "vehicle", "auto", "automobile", "motorcycle", "tractor", "truck",
                              "assembler", "pama"],
     "Cable & Electrical Goods": ["appliance", "electrical", "refrigerator", "air conditioner", "transformer",
@@ -155,6 +170,14 @@ def _pattern(words: list[str]) -> re.Pattern:
                       re.IGNORECASE)
 
 
+def company_pattern(symbol: str, name: str) -> re.Pattern:
+    """Matches the ticker only in capitals (LUCK, POWER and UNITY are also ordinary words) or the company name
+    in any case."""
+    parts = [rf"(?-i:\b{re.escape(symbol)}\b)"]
+    parts += [_pattern([t]).pattern for t in company_terms(symbol, name) if t != symbol]
+    return re.compile("|".join(parts), re.IGNORECASE)
+
+
 def company_terms(symbol: str, name: str) -> list[str]:
     """Symbol plus the company name without generic words, e.g. 'Attock Refinery' for ATRL."""
     core = " ".join(re.sub(_GENERIC, " ", name or "", flags=re.IGNORECASE).split())
@@ -168,7 +191,7 @@ def filter_for_focus(headlines: pd.DataFrame, focus: pd.DataFrame) -> pd.DataFra
     """
     if headlines.empty:
         return headlines.assign(matched=[])
-    company = {s: _pattern(company_terms(s, n)) for s, n, _ in focus[["symbol", "name", "sector"]].itertuples(index=False)}
+    company = {s: company_pattern(s, n) for s, n, _ in focus[["symbol", "name", "sector"]].itertuples(index=False)}
     sectors = {sec: _pattern(SECTOR_KEYWORDS.get(sec, [])) for sec in focus["sector"].dropna().unique()
                if SECTOR_KEYWORDS.get(sec)}
     market = _pattern(MARKET_KEYWORDS)

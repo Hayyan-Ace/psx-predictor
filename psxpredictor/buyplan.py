@@ -48,13 +48,66 @@ HEADER = """\
 """
 
 
+PRICE_STALE_DAYS = 5      # a plan made on prices older than this says so (allows a long weekend)
+
+
+def _clean(user: dict) -> dict:
+    """Settings file merged over the defaults; a key left blank in the file means its default."""
+    s = DEFAULTS | {k: v for k, v in user.items() if v is not None}
+    s["fees"] = DEFAULTS["fees"] | {k: v for k, v in (user.get("fees") or {}).items() if v is not None}
+    return s
+
+
+def check_settings(user) -> list[str]:
+    """Plain-language problems in a settings file's content. Empty list = usable."""
+    if not isinstance(user, dict):
+        return ["The file must be a list of `name: value` lines."]
+    s, out = _clean(user), []
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    unknown = [str(k) for k in user if k not in DEFAULTS]
+    if unknown:
+        out.append(f"Unknown setting: {', '.join(unknown)}.")
+    for k in ["core_share", "max_stock_weight", "max_sector_weight", "liquidity_warn_share"]:
+        if not num(s[k]) or not 0 <= s[k] <= 1:
+            out.append(f"{k} must be between 0 and 1 (0.8 means 80%).")
+    for k in ["max_stock_weight", "max_sector_weight"]:
+        if s[k] == 0:
+            out.append(f"{k} must be above 0.")
+    for k in ["budget", "min_order"]:
+        if not num(s[k]) or s[k] <= 0:
+            out.append(f"{k} must be above 0.")
+    for k in ["n_stocks", "orders_per_buy"]:
+        if not isinstance(s[k], int) or isinstance(s[k], bool) or s[k] < 1:
+            out.append(f"{k} must be a whole number of at least 1.")
+    if not num(s["etf_max_premium"]) or s["etf_max_premium"] < 0:
+        out.append("etf_max_premium can't be negative.")
+    if not isinstance(s["use_short_term_tiebreak"], bool):
+        out.append("use_short_term_tiebreak must be true or false.")
+    for k in ["pinned", "excluded"]:
+        if not isinstance(s[k], list) or not all(isinstance(x, str) for x in s[k]):
+            out.append(f"{k} must be a list such as [MEBL, OGDC].")
+    if s["stocks"] != "auto" and not (isinstance(s["stocks"], list) and all(isinstance(x, str) for x in s["stocks"])):
+        out.append('stocks must be "auto" or a list such as [MEBL, OGDC].')
+    etfs = s["core_etfs"]
+    if not isinstance(etfs, dict) or not all(num(v) and v >= 0 for v in etfs.values()):
+        out.append("core_etfs must give each ETF a share of 0 or more.")
+    else:
+        other = [k for k in etfs if k not in config.SHARIA_ETFS]
+        if other:
+            out.append(f"Not a Sharia ETF this tool supports: {', '.join(map(str, other))}.")
+        if num(s["core_share"]) and s["core_share"] > 0 and sum(etfs.values()) == 0:
+            out.append("core_share is above 0 but no ETF in core_etfs has a share.")
+    if not isinstance(s["fees"], dict) or not all(num(v) and v >= 0 for v in s["fees"].values()) \
+            or set(s["fees"]) - set(DEFAULTS["fees"]):
+        out.append("fees needs commission_rate, commission_min and other_rate, each 0 or more.")
+    return out
+
+
 def load_settings() -> dict:
     if not config.TARGET_FILE.exists():
         save_settings(DEFAULTS)
     user = yaml.safe_load(config.TARGET_FILE.read_text(encoding="utf-8")) or {}
-    s = DEFAULTS | user
-    s["fees"] = DEFAULTS["fees"] | (user.get("fees") or {})
-    return s
+    return _clean(user)
 
 
 def save_settings(s: dict) -> None:
@@ -70,19 +123,28 @@ def target_weights(s: dict, panel: longterm.Panel, sharia: set[str],
     excluded = {x.upper() for x in s["excluded"]}
     excluded |= {x for x in panel.stocks if x not in sharia}
     scored = None
+    pinned = [x.upper() for x in s["pinned"]]
     if s["stocks"] == "auto":
-        scored = longterm.current_list(panel, s["n_stocks"], s["max_sector_weight"], excluded, fund)
+        scored = longterm.current_list(panel, s["n_stocks"], s["max_sector_weight"], excluded, fund, pinned)
         names = scored.loc[scored["selected"], "symbol"].tolist()
     else:
         names = [x.upper() for x in s["stocks"]]
-    names = list(dict.fromkeys([x.upper() for x in s["pinned"]] + names))
+    names = list(dict.fromkeys(pinned + names))
     names = [x for x in names if x not in excluded][: max(s["n_stocks"], len(s["pinned"]))]
     stock_share = 1 - s["core_share"]
     if names and stock_share > 0:
         each = min(stock_share / len(names), s["max_stock_weight"])
         w |= {x: each for x in names}
     tw = pd.Series(w, dtype=float)
-    return tw / tw.sum(), scored
+    spare = 1 - tw.sum()
+    held_etfs = [k for k in core if tw[k] > 0]
+    if spare > 1e-9 and held_etfs:
+        # stocks capped at max_stock_weight leave money over: it goes to the ETFs, so the cap really holds
+        tw[held_etfs] += spare * tw[held_etfs] / tw[held_etfs].sum()
+    tw = tw[tw > 0]
+    if tw.empty:
+        raise ValueError("The settings leave nothing to buy: check core_share, core_etfs, stocks and excluded.")
+    return tw / tw.sum(), scored      # without ETFs there is nowhere else to put it, so stocks scale up
 
 
 def _fees(s: dict) -> dca.Fees:
@@ -109,10 +171,21 @@ def build(budget: float | None = None, live_etf: bool = True, panel: longterm.Pa
     price = px.set_index("symbol")["close"]
     price_date = pd.Timestamp(px["date"].max()).date()
 
-    held = pos.set_index("symbol")["value"] if not pos.empty else pd.Series(dtype=float)
+    held = pos.set_index("symbol")["value"].fillna(0.0) if not pos.empty else pd.Series(dtype=float)
     total = held.sum() + budget
     alerts_txt = [x.message for x in alert_list]
     alerts_lvl = {x.message: x.level for x in alert_list}
+
+    def warn(msg: str) -> None:
+        alerts_txt.insert(0, msg)
+        alerts_lvl[msg] = "action"
+
+    age = (datetime.now().date() - price_date).days
+    if age > PRICE_STALE_DAYS:
+        warn(f"Prices are {age} days old (close of {price_date:%d %b %Y}). Update the data before you order: "
+             f"`python main.py update`.")
+    if not pos.empty and pos["close"].isna().any():
+        warn(f"No stored price for {', '.join(pos.loc[pos['close'].isna(), 'symbol'])}: counted as Rs 0 in this plan.")
 
     gaps = tw * total - held.reindex(tw.index).fillna(0.0)
     gaps = gaps[price.reindex(gaps.index).notna()]
@@ -134,17 +207,15 @@ def build(budget: float | None = None, live_etf: bool = True, panel: longterm.Pa
             if q.get("premium") is not None:
                 note.append(f"price vs iNAV {q['premium']:+.2%}")
                 if q["premium"] > s["etf_max_premium"]:
-                    msg = (f"{sym} trades {q['premium']:.1%} above its iNAV. Consider waiting or "
-                           f"using a limit order near {q['inav']:.2f}.")
-                    alerts_txt.insert(0, msg)
-                    alerts_lvl[msg] = "action"
+                    warn(f"{sym} trades {q['premium']:.1%} above its iNAV. Consider waiting or "
+                         f"using a limit order near {q['inav']:.2f}.")
         qty = math.floor((amt - fees.cost(amt)) / p)
         if qty <= 0:
             continue
         gross = qty * p
         fee = fees.cost(gross)
         tv = traded.get(sym)
-        if tv and gross > s["liquidity_warn_share"] * tv:
+        if pd.notna(tv) and tv > 0 and gross > s["liquidity_warn_share"] * tv:
             note.append(f"order is {gross / tv:.0%} of a typical day's trading: use a limit order")
         spent += gross + fee
         rows.append({

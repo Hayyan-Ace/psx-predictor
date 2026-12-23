@@ -59,7 +59,7 @@ def _headlines(con, symbol: str, name: str) -> list[str]:
     h = con.execute("SELECT published, title FROM news WHERE published >= ? ORDER BY published DESC", [since]).df()
     if h.empty:
         return []
-    pat = news._pattern(news.company_terms(symbol, name))
+    pat = news.company_pattern(symbol, name)
     hits = h[h["title"].fillna("").str.contains(pat)]
     return [f"{p:%d %b}: {t}" for p, t in zip(hits["published"].head(8), hits["title"].head(8))]
 

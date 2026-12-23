@@ -26,8 +26,8 @@ def _uname(mode, n):
 
 
 def _per_period(bt: model.BacktestResult) -> pd.DataFrame:
-    eq = bt.equity
-    return eq / eq.shift(1).fillna(1.0) - 1
+    eq = bt.equity                      # starts with a row of 1s on the first purchase day
+    return (eq / eq.shift(1) - 1).iloc[1:]
 
 
 def _sharpe(r: pd.Series) -> float:
@@ -42,7 +42,7 @@ def _sharpe_ex_best_year(r: pd.Series) -> float:
 def _summarise(bt, col, ic: pd.Series | None) -> dict:
     st = bt.stats.loc[col]
     r = _per_period(bt)[col]
-    out = {"annual_return": st["annual_return"], "sharpe": st["sharpe"], "max_drawdown": st["max_drawdown"],
+    out = {"annual_return": st["annual_return"], "sharpe": st["return_risk"], "max_drawdown": st["max_drawdown"],
            "sharpe_ex_best_year": _sharpe_ex_best_year(r)}
     if ic is not None:
         by_year = ic.groupby(ic.index.year).mean()

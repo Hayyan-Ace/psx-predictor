@@ -75,8 +75,12 @@ def scores_on(panel: Panel, day: pd.Timestamp, pool: int = config.LONGTERM_POOL)
     return out.sort_values("score", ascending=False).rename_axis("symbol").reset_index()
 
 
-def pick(scored: pd.DataFrame, n: int, max_per_sector: int, exclude: set[str] = frozenset()) -> list[str]:
-    chosen, per = [], {}
+def pick(scored: pd.DataFrame, n: int, max_per_sector: int, exclude: set[str] = frozenset(),
+         taken: dict[str, int] | None = None) -> list[str]:
+    """The n best-scored names within the sector limit. taken: names per sector already chosen (pinned stocks)."""
+    chosen, per = [], dict(taken or {})
+    if n <= 0:
+        return chosen
     for _, r in scored.iterrows():
         if r["symbol"] in exclude:
             continue
@@ -95,12 +99,14 @@ def max_per_sector(n: int, max_sector_weight: float) -> int:
 
 
 def current_list(panel: Panel, n: int, max_sector_weight: float, exclude: set[str] = frozenset(),
-                 fund: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Today's scored pool with a `selected` flag and a `basis` column saying how it was scored."""
+                 fund: pd.DataFrame | None = None, pinned: list[str] = ()) -> pd.DataFrame:
+    """Today's scored pool with a `selected` flag and a `basis` column saying how it was scored.
+    Pinned stocks are always selected; they use up places in the list and in their sector."""
     day = panel.close.index[-1]
     sc = scores_on(panel, day)
     sc["basis"] = "price only"
     exclude = set(exclude)
+    dropped = frozenset(exclude)      # the caller's exclusions, which beat a pin; failing the check doesn't
     if fund is not None and not fund.empty:
         f = fund.set_index("symbol")[["pe", "earnings_yield", "dividend_yield", "profit_years", "check"]]
         sc = sc.join(f, on="symbol")
@@ -115,6 +121,8 @@ def current_list(panel: Panel, n: int, max_sector_weight: float, exclude: set[st
         else:
             sc["basis"] = "price only (too few company figures)"
     sc = sc.sort_values("score", ascending=False, na_position="last").reset_index(drop=True)
-    keep = pick(sc, n, max_per_sector(n, max_sector_weight), exclude)
-    sc["selected"] = sc["symbol"].isin(keep)
+    pinned = [x for x in dict.fromkeys(pinned) if x not in dropped]
+    taken = panel.sector.reindex(pinned).fillna("Other").value_counts().to_dict()
+    keep = pick(sc, n - len(pinned), max_per_sector(n, max_sector_weight), exclude | set(pinned), taken)
+    sc["selected"] = sc["symbol"].isin(keep + pinned)
     return sc

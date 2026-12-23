@@ -114,7 +114,11 @@ def build_base(con=None) -> pd.DataFrame:
             lambda v: v.rolling(60, min_periods=40).median())
         df["history_days"] = g.cumcount() + 1
 
-        df = df.join(_market_features(prices), on="date")
+        # a session missing from an index's history takes the previous session's values (at most 3 days old);
+        # otherwise the market filter would silently read "no data" as "above the average"
+        market = _market_features(prices)
+        market = market.reindex(market.index.union(df["date"].unique())).ffill(limit=3)
+        df = df.join(market, on="date")
         df = df.join(_macro_features(df["date"], con), on="date")
     finally:
         if own:
@@ -160,7 +164,6 @@ def finalize(base: pd.DataFrame, mode: str = config.TRADABLE_MODE, top_n: int = 
         df[f"rank_{col}"] = df.groupby("date")[col].rank(pct=True)
     mkt = df["fwd_ret"].where(df["label_ok"]).groupby(df["date"]).transform("mean")
     df["fwd_excess"] = (df["fwd_ret"] - mkt).where(df["label_ok"])
-    df["fwd_ret_next"] = df["fwd_ret_next"].where(df["label_ok"])
     df["target"] = np.where(df["label_ok"], (df["fwd_ret"] > config.ROUND_TRIP_COST).astype(float), np.nan)
     df["target_rel"] = np.where(df["label_ok"], (df["fwd_excess"] > 0).astype(float), np.nan)
     return df.reset_index(drop=True)

@@ -54,6 +54,8 @@ def _log_predictions(con, day: pd.DataFrame) -> None:
     rows = day[["date", "symbol", "prob_up", "rank", "model", "trained_through"]].copy()
     rows["horizon"] = config.HORIZON
     rows["created_at"] = datetime.now()
+    # a re-run replaces the whole day: a stock that left the tradable list must not keep its old rank
+    con.execute("DELETE FROM prediction_log WHERE date = ?", [rows["date"].iloc[0].date()])
     db.upsert(con, "prediction_log", rows, ["date", "symbol"])
 
 
@@ -156,7 +158,8 @@ def _text_report(d, table: pd.DataFrame, tr: pd.DataFrame, outlook: str | None =
     lines += ["", "Least likely to beat the market:"]
     for _, r in table.tail(3).iterrows():
         lines.append(f"  {r['rank']:>3}. {r['symbol']:<8} {r['beat_mkt_%']:5.1f}%  {r['name']}")
-    done = tr.dropna(subset=["fwd_excess"]) if not tr.empty else tr
+    # only the current kind of model: earlier rows answered a different question on a different stock list
+    done = tr[tr["model"] == config.MODEL_KIND].dropna(subset=["fwd_excess"]) if not tr.empty else tr
     if not done.empty:
         top = done[done["rank"] <= model.TOP_K]
         lines += ["", f"Live track record ({done['date'].nunique()} scored days):",
@@ -213,6 +216,9 @@ def write_evaluation() -> str:
         + ", ".join(f"{k} {v:.3f}" for k, v in r["overall_ic"].items()),
         "", "By year (ic_ = rank IC, auc_ = AUC on each classifier's own target):", r["by_year"].round(3).to_string(),
         "", "Backtest (after costs; benchmarks without costs):", bt.stats.round(3).to_string(),
+        "", f"Same backtest started on each of the {config.HORIZON} possible days (the start day is arbitrary, so "
+        "judge by the median and the range, not by one run):", r["start_days"].round(3).to_string(),
+        "", "sharpe = return above cash per unit of risk; return_risk = the same without subtracting cash.",
         "", "Return by year:", bt.yearly.round(3).to_string(), "",
     ])
     config.OUTPUT_DIR.mkdir(exist_ok=True)
@@ -231,6 +237,7 @@ def save_eval_artifacts(r: dict) -> None:
     bt.equity.to_csv(EVAL_DIR / "equity.csv")
     bt.stats.to_csv(EVAL_DIR / "stats.csv")
     bt.yearly.to_csv(EVAL_DIR / "yearly_returns.csv")
+    r["start_days"].to_csv(EVAL_DIR / "start_days.csv")
     r["by_year"].to_csv(EVAL_DIR / "metrics_by_year.csv")
     (EVAL_DIR / "auc_by_year.csv").unlink(missing_ok=True)   # replaced by metrics_by_year.csv
     r["preds"][["date", "symbol", "p_model", "fwd_ret", "fwd_excess", "target_rel"]].to_parquet(

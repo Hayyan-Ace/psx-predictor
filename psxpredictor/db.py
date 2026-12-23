@@ -1,5 +1,6 @@
 """DuckDB storage helpers."""
 import duckdb
+import numpy as np
 import pandas as pd
 
 from . import config
@@ -58,9 +59,19 @@ def upsert(con, table: str, df: pd.DataFrame, keys: list[str]) -> int:
     return len(df)
 
 
+def repair_ohlc(df: pd.DataFrame) -> pd.DataFrame:
+    """Make each bar consistent. PSX's history has bars with open, high or low stored as 0, or a close outside
+    the high-low range; left alone they distort the ATR feature and draw candles down to zero.
+    The close is trusted: a missing open becomes the close, and high/low are widened to contain both."""
+    o, h, l = (df[c].where(df[c] > 0) for c in ["open", "high", "low"])
+    o = o.fillna(df["close"])
+    body = pd.concat([o, df["close"]], axis=1)
+    return df.assign(open=o, high=np.fmax(h, body.max(axis=1)), low=np.fmin(l, body.min(axis=1)))
+
+
 def load_prices(con, symbols: list[str] | None = None) -> pd.DataFrame:
-    q = "SELECT * FROM prices"
-    if symbols:
-        q += " WHERE symbol IN (SELECT unnest(?))"
-        return con.execute(q + " ORDER BY symbol, date", [symbols]).df()
-    return con.execute(q + " ORDER BY symbol, date").df()
+    """Stored prices (symbols=None: all of them), with broken open/high/low values repaired."""
+    q, args = "SELECT * FROM prices", []
+    if symbols is not None:
+        q, args = q + " WHERE symbol IN (SELECT unnest(?::VARCHAR[]))", [list(symbols)]
+    return repair_ohlc(con.execute(q + " ORDER BY symbol, date", args).df())

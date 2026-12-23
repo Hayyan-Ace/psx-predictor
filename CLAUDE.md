@@ -88,8 +88,11 @@ Requirements docs (claude.ai), with the results recorded in each:
 - **Portfolio:** top 10, equal weight, with 50% cash while KMI-30 is below its 200-day average. Execution is the next day.
 - **Results (2020–2026):**
     - rank IC about 0.08–0.10, positive in 7 of 7 years;
-    - about 27.8% a year at 0.4% costs and 16.5% at 0.8% costs, with a worst drop of about −26%;
-    - KMI-30 buy and hold: 21.5%, worst drop −39%.
+    - corrected 23 Dec 2026. The start day alone moves the result, so quote the median of the 5 possible start days
+      and the range (`outputs/eval/start_days.csv`), never one run:
+      about 27% a year at 0.4% costs (24–36%) and 16% at 0.8% costs (13–24%), worst drop about −27% (−26% to −37%);
+    - KMI-30 buy and hold: about 21%, worst drop −39%. So at 0.8% costs the model does worse than the index.
+    - `sharpe` is measured over the return on cash; `return_risk` is the older ratio that Phase 8's rules used.
 - **Main risk:** trading costs.
 
 **Long-term (Phase 9)**
@@ -208,6 +211,10 @@ The package is `psxpredictor/`, and `main.py` is the command line. See README fo
       13 May 2025, 20 Jun 2025 and 24 Aug 2026; the June 2025 drop may be a dividend). So use raw ETF closes for
       returns, as the dashboard's `load_returns` does. Backtests use KMI-30, which has no false flags;
     - index lists append XD/XB/XR to symbols. `normalize_symbol` strips them and `ca_flag` keeps them.
+- **Broken price bars:** PSX's history has bars with open, high or low stored as 0. `db.load_prices` repairs them
+  (`repair_ohlc`), so read prices through it rather than with your own SQL when you need more than the close.
+- **Overlapping 5-day returns:** predictions on nearby days share price moves. Never compound them at full weight;
+  the track record puts 1/5 of the money behind each day.
 - **psxdata quirks:**
     - it logs warnings for every flagged row, so set the `psxdata` logger to ERROR;
     - it returns rows newest first and sometimes duplicates them;

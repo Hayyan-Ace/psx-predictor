@@ -121,6 +121,7 @@ def _unrecorded_actions(con, pos: pd.DataFrame) -> list[Alert]:
     kmi_move = k.set_index("date")["close"].pct_change()
     for sym in pos.loc[~pos["is_etf"], "symbol"]:
         t = trades[trades["symbol"] == sym]
+        bonus = sorted(t.loc[t["price"] == 0, "date"])      # each recorded bonus answers one price gap
         first = t["date"].min()
         p = con.execute("SELECT date, open, high, low, close, volume FROM prices WHERE symbol = ? AND date >= ? "
                         "ORDER BY date", [sym, (first - timedelta(days=10)).date()]).df()
@@ -132,8 +133,12 @@ def _unrecorded_actions(con, pos: pd.DataFrame) -> list[Alert]:
         for d, rt in zip(adj.loc[adj["corp_action"], "date"], ratio[adj["corp_action"].values]):
             if d <= first or kmi_move.get(d, 0) < -0.07:   # market-wide crash day, not a corporate action
                 continue
-            recorded = ((t["date"] >= d - pd.Timedelta(days=7)) & (t["price"] == 0)).any()
-            if not recorded and rt < 1:
+            if rt >= 1 or t.loc[t["date"] < d, "quantity"].sum() <= 0:   # a rise, or you held none that day
+                continue
+            match = next((b for b in bonus if b >= d - pd.Timedelta(days=7)), None)
+            if match is not None:
+                bonus.remove(match)
+            else:
                 out.append(Alert("action", "unrecorded_action", sym,
                                  f"{sym}'s price fell {1 - rt:.0%} on {d:%d %b %Y}, beyond the daily limit: most "
                                  f"likely a bonus issue or split. If you received shares, record them as a trade "

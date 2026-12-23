@@ -65,6 +65,10 @@ Requirements and results: https://claude.ai/artifact/T2mKTifB1E7iKQw9emf7RK
 - Result (2020-2026, next-day trading): 27.8% a year at 0.4% costs, 16.5% at 0.8%; worst drop -26% to -27%
   (old model -48%). Trading costs in the less-traded stocks are the main risk to the edge.
 
+- Corrected 23 Dec 2026 (broken price bars, backtest bookkeeping, cash return in the Sharpe ratio): the median of the
+  5 possible start days is about 27% a year at 0.4% costs (24-36%) and 16% at 0.8% (13-24%), against about 21% for
+  KMI-30. The 27.8% above was a single run.
+
 ## Phase 9 — Long-term investing: buy-day assistant, Sharia ETFs, holdings (✅ done)
 Requirements doc: https://claude.ai/artifact/WfWPUho3bvbAzKxdvGbnge
 - 9a ✅ MIIETF and MZNPETF prices and live iNAV; holdings and dividends files with XIRR and a KMI-30 benchmark;

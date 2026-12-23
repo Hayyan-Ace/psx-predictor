@@ -1,35 +1,46 @@
-Walk-forward evaluation - 2026-12-08 17:38
+Walk-forward evaluation - 2026-12-23 16:16
 Universe: the 100 most traded KMI All Share stocks (Sharia-compliant); model rank; horizon 5 days; cost 0.4% round trip; top 10 equal weight; 50% cash below KMI-30's 200-day average; trades at the close 1 day(s) after the signal
 
-Rank IC (daily correlation of score with the 5-day return; 0 = no skill): xgb 0.039, xgb_rel 0.100, rank 0.104, momentum -0.030
+Rank IC (daily correlation of score with the 5-day return; 0 = no skill): xgb 0.040, xgb_rel 0.102, rank 0.099, momentum -0.031
 
 By year (ic_ = rank IC, auc_ = AUC on each classifier's own target):
       ic_xgb  ic_xgb_rel  ic_rank  ic_momentum  auc_xgb  auc_xgb_rel
 year                                                                
-2020   0.061       0.060    0.064       -0.058    0.502        0.531
-2021   0.026       0.118    0.127       -0.030    0.599        0.558
-2022   0.034       0.138    0.133       -0.033    0.522        0.567
-2023   0.043       0.045    0.073       -0.058    0.478        0.524
-2024   0.052       0.106    0.096        0.001    0.516        0.545
-2025   0.022       0.108    0.107       -0.011    0.487        0.550
-2026   0.037       0.130    0.128       -0.021    0.509        0.562
+2020   0.063       0.067    0.047       -0.060    0.508        0.532
+2021   0.017       0.117    0.121       -0.030    0.607        0.556
+2022   0.038       0.138    0.131       -0.033    0.510        0.567
+2023   0.045       0.047    0.072       -0.061    0.482        0.525
+2024   0.045       0.105    0.088       -0.001    0.512        0.542
+2025   0.033       0.116    0.109       -0.013    0.482        0.554
+2026   0.037       0.123    0.127       -0.021    0.492        0.558
 
 Backtest (after costs; benchmarks without costs):
-                   total_return  annual_return  sharpe  max_drawdown  hit_rate
-equal_weight_hold         1.767          0.160   0.710        -0.451     0.539
-p_xgb                     1.099          0.114   0.526        -0.484     0.519
-p_xgb_rel                 2.684          0.209   0.948        -0.273     0.519
-p_rank                    4.038          0.266   1.182        -0.264     0.545
-p_momentum                2.279          0.189   0.750        -0.505     0.528
-kmi30_hold                2.679          0.209   0.978        -0.387     0.560
+                   total_return  annual_return  sharpe  return_risk  max_drawdown  hit_rate
+equal_weight_hold         1.781          0.161   0.236        0.712        -0.451     0.536
+p_xgb                     0.793          0.089   0.010        0.442        -0.428     0.493
+p_xgb_rel                 2.993          0.224   0.454        0.959        -0.299     0.513
+p_rank                    4.103          0.268   0.634        1.184        -0.270     0.536
+p_momentum                2.669          0.209   0.380        0.808        -0.494     0.534
+kmi30_hold                2.679          0.209   0.422        0.978        -0.387     0.560
+
+Same backtest started on each of the 5 possible days (the start day is arbitrary, so judge by the median and the range, not by one run):
+                   annual_return_median  annual_return_low  annual_return_high  sharpe_median  sharpe_low  sharpe_high  max_drawdown_median  max_drawdown_low  max_drawdown_high
+equal_weight_hold                 0.162              0.160               0.170          0.243       0.232        0.266               -0.444            -0.451             -0.440
+p_xgb                             0.163              0.089               0.173          0.249       0.010        0.277               -0.443            -0.483             -0.389
+p_xgb_rel                         0.238              0.224               0.321          0.484       0.454        0.720               -0.286            -0.310             -0.251
+p_rank                            0.268              0.241               0.361          0.634       0.492        0.888               -0.270            -0.368             -0.260
+p_momentum                        0.128              0.093               0.209          0.156       0.049        0.380               -0.517            -0.563             -0.424
+kmi30_hold                        0.210              0.209               0.215          0.422       0.407        0.437               -0.387            -0.415             -0.380
+
+sharpe = return above cash per unit of risk; return_risk = the same without subtracting cash.
 
 Return by year:
       equal_weight_hold  p_xgb  p_xgb_rel  p_rank  p_momentum  kmi30_hold
 date                                                                     
-2020              0.439  0.438      0.311   0.232       0.190       0.071
-2021             -0.091 -0.207      0.093   0.235      -0.062      -0.011
-2022             -0.264 -0.249     -0.002   0.016      -0.243      -0.048
-2023              0.544  0.444      0.183   0.277       0.184       0.558
-2024              0.709  1.159      0.907   0.991       1.887       0.665
-2025              0.314  0.225      0.404   0.411       0.350       0.443
-2026             -0.170 -0.358     -0.187  -0.091      -0.159      -0.025
+2020              0.365  0.248      0.231   0.155       0.162       0.024
+2021             -0.058 -0.097      0.059   0.261       0.059       0.008
+2022             -0.249 -0.203      0.007   0.008      -0.229      -0.050
+2023              0.482  0.417      0.211   0.088       0.159       0.545
+2024              0.776  1.113      0.972   1.148       2.082       0.702
+2025              0.261 -0.089      0.399   0.464       0.188       0.400
+2026             -0.132 -0.269     -0.089   0.016      -0.088       0.018

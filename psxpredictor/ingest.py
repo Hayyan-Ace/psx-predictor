@@ -12,6 +12,7 @@ from . import config, db
 log = logging.getLogger(__name__)
 
 PRICE_COLS = ["symbol", "date", "open", "high", "low", "close", "volume", "is_anomaly"]
+MIN_UNIVERSE = 100       # KMI All Share has about 297 names; far fewer means a broken page, not a real change
 FX_URL = "https://api.frankfurter.dev/v2/providers/sbp/rates"
 
 
@@ -36,6 +37,12 @@ def update_universe(con) -> list[str]:
     sector_of = dict(zip(syms["symbol"].str.upper(), syms["sector_name"].str.strip().str.title()))
     wide = psxdata.indices(config.UNIVERSE_INDEX, cache=False)
     core = {normalize_symbol(s, listed) for s in psxdata.indices(config.CORE_INDEX, cache=False)["symbol"]}
+    stored = universe_symbols(con)
+    if stored and (len(wide) < MIN_UNIVERSE or not core):
+        # replacing the list with this would raise false "left the Sharia list" alerts for your holdings
+        log.error("PSX returned an incomplete index list (%d names, %d in %s): keeping the stored list",
+                  len(wide), len(core), config.CORE_INDEX)
+        return stored
     out = pd.DataFrame({
         "symbol": [normalize_symbol(s, listed) for s in wide["symbol"]],
         "name": wide["name"],
@@ -51,8 +58,14 @@ def update_universe(con) -> list[str]:
     prev = dict(con.execute("SELECT symbol, tradable FROM universe").fetchall())
     out["tradable"] = [prev.get(s) if prev.get(s) is not None else c for s, c in zip(out["symbol"], out["in_kmi30"])]
     out = out.drop_duplicates("symbol")
-    con.execute("DELETE FROM universe")
-    db.upsert(con, "universe", out, ["symbol"])
+    con.begin()      # all or nothing: a failure part-way must not leave an empty Sharia list
+    try:
+        con.execute("DELETE FROM universe WHERE NOT list_contains(?, symbol)", [out["symbol"].tolist()])
+        db.upsert(con, "universe", out, ["symbol"])
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
     # dated membership, so a stock leaving the Sharia list (or going ex-dividend) can be noticed later
     hist = out[["symbol", "in_kmi30", "ca_flag"]].assign(date=date.today())
     db.upsert(con, "universe_history", hist[["date", "symbol", "in_kmi30", "ca_flag"]], ["date", "symbol"])
